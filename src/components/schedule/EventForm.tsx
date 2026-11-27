@@ -12,7 +12,10 @@ import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
 import { useTranslation } from '@/i18n/I18nContext';
 import { useOptionalSaveSession, type SaveFailure } from '@/state/saveSessionContext';
 import { cn } from '@/lib/utils';
-import type { EventFormDraft } from '@/state/EventCreateDraftContext';
+import {
+  useOptionalFailedEventEditDrafts,
+  type EventFormDraft,
+} from '@/state/EventCreateDraftContext';
 
 /** 제출 시점의 입력값. 저장 실패·재마운트 복구에 쓴다(SaveFailure.snapshot). */
 interface EventFormSnapshot {
@@ -90,10 +93,13 @@ export function EventForm({
       ? 'OCCURRED'
       : (fixedCreateStatus ?? initialValues?.status ?? 'PLANNED');
   const [status, setStatus] = useState<'PLANNED' | 'OCCURRED'>(initialStatus);
-  // 저장 중·실패 뒤 재마운트되면 공급자가 가진 제출 스냅샷(사용자가 낸 입력)을 우선해 복구한다.
+  // 복구에는 실패 뒤의 최신 편집 초안을 먼저 사용하고, 없으면 제출 당시 값을 사용한다.
   const session = useOptionalSaveSession();
   const saveRecord = session && saveKey ? session.saveRecordFor(saveKey) : null;
-  const restored = saveRecord?.snapshot as EventFormSnapshot | undefined;
+  const submitted = saveRecord?.snapshot as EventFormSnapshot | undefined;
+  const failedEditDrafts = useOptionalFailedEventEditDrafts();
+  const failedEdit = mode === 'edit' && saveRecord?.status === 'failed' ? submitted : undefined;
+  const restored = (failedEdit && failedEditDrafts?.get(failedEdit)) ?? submitted;
   const [descriptor, setDescriptor] = useState(
     restored?.descriptor ?? event?.descriptor ?? initialValues?.descriptor ?? '',
   );
@@ -132,6 +138,12 @@ export function EventForm({
   useEffect(() => {
     onDraftChange?.({ descriptor, note, scheduledAt, status, occurredAt });
   }, [descriptor, note, occurredAt, onDraftChange, scheduledAt, status]);
+
+  function rememberFailedEdit(change: Partial<EventFormSnapshot>) {
+    if (failedEdit) {
+      failedEditDrafts?.set(failedEdit, { descriptor, note, scheduledAt, occurredAt, ...change });
+    }
+  }
 
   // 만들기: 제목·메모가 비어 있지 않을 때. 수정: 원래 값과 달라졌을 때. 저장 중에는 놓아준다.
   const hasUnsavedInput = () => {
@@ -289,7 +301,10 @@ export function EventForm({
             type="button"
             variant="text-neutral"
             size="sm"
-            onClick={onCancel}
+            onClick={() => {
+              if (failedEdit) failedEditDrafts?.delete(failedEdit);
+              onCancel();
+            }}
             disabled={saving}
             data-event-form-cancel
           >
@@ -348,7 +363,10 @@ export function EventForm({
             readOnly={saving}
             onChange={(inputEvent) => {
               // 저장 중에는 입력을 받지 않는다(저장 요청과 화면 값이 어긋나지 않게).
-              if (!saving) setDescriptor(inputEvent.target.value);
+              if (saving) return;
+              const next = inputEvent.target.value;
+              rememberFailedEdit({ descriptor: next });
+              setDescriptor(next);
             }}
             placeholder={t('eventForm.descriptorPlaceholder')}
           />
@@ -365,8 +383,13 @@ export function EventForm({
             onChange={(inputEvent) => {
               if (saving) return;
               const next = inputEvent.target.value;
-              if (status === 'PLANNED') setScheduledAt(next);
-              else setOccurredAt(next);
+              if (status === 'PLANNED') {
+                rememberFailedEdit({ scheduledAt: next });
+                setScheduledAt(next);
+              } else {
+                rememberFailedEdit({ occurredAt: next });
+                setOccurredAt(next);
+              }
               if (next) setTimeErrorKind(null);
             }}
             required
@@ -387,7 +410,10 @@ export function EventForm({
             value={note}
             readOnly={saving}
             onChange={(inputEvent) => {
-              if (!saving) setNote(inputEvent.target.value);
+              if (saving) return;
+              const next = inputEvent.target.value;
+              rememberFailedEdit({ note: next });
+              setNote(next);
             }}
             rows={3}
             placeholder={t('eventForm.notePlaceholder')}

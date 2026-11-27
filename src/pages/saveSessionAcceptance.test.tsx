@@ -516,6 +516,43 @@ describe('regression pins for independent review findings (#53 HEAD 09a1df3)', (
     expect(document.querySelector('[data-event-field="descriptor"]')).toHaveValue('수정 A');
   });
 
+  it('R5 preserves the latest edits and error after a failed save and re-mount', async () => {
+    const ports = { customer: delayedCustomerPort(), event: delayedEventPort() };
+    const { router, remount } = build(ports, '/app/events/event-a');
+    render(<RouterProvider router={router} />);
+    const title = () => document.querySelector('[data-event-field="descriptor"]')!;
+    const note = () => document.querySelector('[data-event-field="note"]')!;
+    const form = () => document.querySelector('[data-event-form]')!;
+    fireEvent.click(await screen.findByRole('button', { name: /수정/ }));
+    fireEvent.change(title(), { target: { value: '수정 A' } });
+    fireEvent.submit(form());
+    await flush();
+    await act(async () => ports.event.edit.reject(new Error('edit failed')));
+    const error = document.querySelector('[data-event-form-error]')?.textContent;
+    expect(error).toBeTruthy();
+    fireEvent.change(title(), { target: { value: '수정 B' } });
+    fireEvent.change(note(), { target: { value: '최신 메모' } });
+
+    remount();
+    expect(title()).toHaveValue('수정 B');
+    expect(note()).toHaveValue('최신 메모');
+    expect(document.querySelector('[data-event-form-error]')).toHaveTextContent(error!);
+    await act(async () => {
+      void router.navigate('/app/schedule');
+    });
+    fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    expect(title()).toHaveValue('수정 B');
+
+    fireEvent.submit(form());
+    await flush();
+    expect(ports.event.edit.fn).toHaveBeenCalledTimes(2);
+    expect(ports.event.edit.fn.mock.lastCall).toContainEqual(
+      expect.objectContaining({ descriptor: '수정 B', note: '최신 메모' }),
+    );
+    await act(async () => ports.event.edit.resolve({ ...eventA, descriptor: '수정 B' }));
+    expect(document.querySelector('[data-event-form]')).toBeNull();
+  });
+
   it('R6 an inline event create that succeeds on a re-mounted screen is created once and the form is not offered again', async () => {
     const ports = { customer: delayedCustomerPort(), event: delayedEventPort() };
     const { router, remount } = build(ports, '/app/customers/customer-a');
