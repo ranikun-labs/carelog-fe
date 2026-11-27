@@ -16,4 +16,6 @@ function LocalProof() {
     <button id="stale" disabled={!summary} onClick={() => void call('stale')}>오래된 저장 확인</button>
     <button id="denied" onClick={() => void call('denied')}>권한 없음 확인</button><output id="result">{status}</output></main>;
 }
-createRoot(document.getElementById('root')!).render(<LocalProof />);
+if (import.meta.env.DEV && import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled') {
+  createRoot(document.getElementById('root')!).render(<LocalProof />);
+}
