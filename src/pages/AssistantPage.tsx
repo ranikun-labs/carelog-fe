@@ -65,6 +65,12 @@ export function AssistantPage() {
   }
 
   function saveEventMemo(memo: string) {
+    if (import.meta.env.DEV && import.meta.env.MODE === 'test' && import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled') {
+      return fetch('/synthetic/save', { method: 'POST', body: memo }).then((response) => {
+        if (!response.ok) throw new Error('Synthetic save rejected');
+        return response.text();
+      });
+    }
     if (!eventStore || !currentContext.event) return undefined;
     const currentEvent = eventStore.events.find((event) => event.id === currentContext.event?.id);
     if (!currentEvent) return undefined;
