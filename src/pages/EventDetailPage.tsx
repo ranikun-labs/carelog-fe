@@ -151,11 +151,11 @@ export function EventDetailPage({
     });
   }
 
-  async function handleEdit(values: EventFormSubmitValues): Promise<CustomerEvent | undefined> {
+  async function handleEdit(values: EventFormSubmitValues, snapshot: CustomerEvent): Promise<CustomerEvent | undefined> {
     if (!editEvent) return undefined;
     const changes: CustomerEventEdit = {
       descriptor: values.descriptor,
-      note: values.note,
+      ...(values.note.trim() !== (snapshot.note ?? '').trim() ? { note: values.note, expectedRevision: snapshot.revision } : {}),
       ...(values.scheduledAt ? { scheduledAt: values.scheduledAt } : {}),
       ...(values.occurredAt ? { occurredAt: values.occurredAt } : {}),
     };

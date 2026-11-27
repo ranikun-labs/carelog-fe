@@ -47,6 +47,7 @@ describe('Carelog wire mappers', () => {
         scheduledAt: '2026-08-20T10:00:00+09:00',
         descriptor: null,
         note: ' 메모 ',
+        revision: 7,
       }),
     ).toEqual({
       id: eventId,
@@ -54,6 +55,7 @@ describe('Carelog wire mappers', () => {
       status: 'PLANNED',
       scheduledAt: '2026-08-20T10:00:00+09:00',
       note: '메모',
+      revision: 7,
     });
 
     expect(
@@ -126,12 +128,16 @@ describe('Carelog wire mappers', () => {
       toCustomerEventPatchBody(event, {
         descriptor: ' 기존 제목 ',
         note: '  ',
+        expectedRevision: 4,
         scheduledAt: event.scheduledAt,
       }),
-    ).toEqual({ note: null });
-    expect(toCustomerEventPatchBody(event, { descriptor: '새 제목', note: '새 메모' })).toEqual({
+    ).toEqual({ note: null, expectedRevision: 4 });
+    expect(toCustomerEventPatchBody(event, { descriptor: '새 제목', note: '새 메모', expectedRevision: 4 })).toEqual({
       descriptor: '새 제목',
       note: '새 메모',
+      expectedRevision: 4,
     });
+    expect(() => toCustomerEventPatchBody(event, { note: '새 메모' })).toThrow();
+    expect(toCustomerEventPatchBody(event, { descriptor: '새 제목', note: '기존 메모' })).toEqual({ descriptor: '새 제목' });
   });
 });

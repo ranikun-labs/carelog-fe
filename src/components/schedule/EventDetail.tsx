@@ -28,7 +28,7 @@ interface EventDetailProps {
   onOpenCustomer?: () => void;
   onOpenAssistant?: () => void;
   onEdit?: (
-    values: EventFormSubmitValues,
+    values: EventFormSubmitValues, snapshot: CustomerEvent,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onCancelEvent?: () => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onOccurEvent?: (
@@ -49,6 +49,7 @@ export function EventDetail({
 }: EventDetailProps) {
   const { locale, t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
+  const [editSnapshot, setEditSnapshot] = useState<CustomerEvent | null>(null);
   const [isConfirmingOccurrence, setIsConfirmingOccurrence] = useState(false);
   const [isActionPending, setIsActionPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -165,7 +166,7 @@ export function EventDetail({
                 variant="outline"
                 size="sm"
                 data-event-action="edit"
-                onClick={() => setIsEditing(true)}
+                onClick={() => { setEditSnapshot(event); setIsEditing(true); }}
                 disabled={isActionPending}
               >
                 {t('eventDetail.edit')}
@@ -275,14 +276,14 @@ export function EventDetail({
         ) : null}
       </div>
 
-      {isEditing && onEdit ? (
+      {isEditing && onEdit && editSnapshot ? (
         <EventForm
           mode="edit"
-          event={event}
+          event={editSnapshot}
           customerName={customerName}
           now={now}
           onSubmit={async (values) => {
-            await onEdit(values);
+            await onEdit(values, editSnapshot);
             setIsEditing(false);
           }}
           onCancel={() => setIsEditing(false)}
