@@ -22,6 +22,11 @@ if (!checkOnly && (process.env.WORKERS_CI !== '1' || process.env.WORKERS_CI_BRAN
   process.exit(1);
 }
 
+if (!checkOnly && process.platform === 'win32') {
+  console.error('DEV deployment requires POSIX process groups.');
+  process.exit(1);
+}
+
 const generated = path.join(root, `.wrangler-dev-generated-${process.pid}.jsonc`);
 let configCreated = false;
 let logDir;
@@ -30,7 +35,16 @@ let interrupted = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     interrupted = true;
-    child?.kill(signal);
+    if (child?.pid) {
+      try {
+        process.kill(-child.pid, signal);
+      } catch (error) {
+        if (error.code !== 'ESRCH') {
+          console.error('Unable to signal the deploy process group.');
+          process.exitCode = 1;
+        }
+      }
+    }
   });
 }
 try {
@@ -64,6 +78,7 @@ try {
       child = spawn('npx', ['--yes', 'wrangler@4.169.0', 'deploy', '--config', generated], {
         cwd: root,
         env: childEnv,
+        detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
