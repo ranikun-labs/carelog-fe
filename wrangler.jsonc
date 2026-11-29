@@ -8,10 +8,11 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true,
   },
-  // After the approved VPC Service exists, supply its real ID in deployment configuration:
-  // "vpc_services": [{ "binding": "DEV_GATEWAY", "service_id": "<approved-service-id>" }],
+  "vpc_services": [{ "binding": "DEV_GATEWAY", "service_id": "__DEV_GATEWAY_SERVICE_ID__" }],
   "vars": {
     "UPSTREAM_TIMEOUT_MS": "10000",
+    "PUBLIC_ORIGIN": "https://carelog-fe-dev.ranikunlabs.workers.dev",
+    "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
   },
   "workers_dev": true,
   "preview_urls": false,

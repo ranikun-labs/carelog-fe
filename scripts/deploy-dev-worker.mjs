@@ -1,0 +1,67 @@
+import { spawn } from 'node:child_process';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const placeholder = '__DEV_GATEWAY_SERVICE_ID__';
+const serviceId = process.env.DEV_GATEWAY_SERVICE_ID ?? '';
+const checkOnly = process.argv.slice(2).length === 1 && process.argv[2] === '--check';
+if (process.argv.length > 2 && !checkOnly) {
+  console.error('Usage: node scripts/deploy-dev-worker.mjs [--check]');
+  process.exit(1);
+}
+if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(serviceId)) {
+  console.error('DEV_GATEWAY_SERVICE_ID must be a UUID supplied as a protected build variable.');
+  process.exit(1);
+}
+
+const generated = path.join(root, `.wrangler-dev-generated-${process.pid}.jsonc`);
+let child;
+let interrupted = false;
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    interrupted = true;
+    child?.kill(signal);
+  });
+}
+try {
+  const template = await readFile(path.join(root, 'wrangler.jsonc'), 'utf8');
+  if (template.split(placeholder).length !== 2)
+    throw new Error('Invalid Wrangler template placeholder.');
+  await writeFile(generated, template.replace(placeholder, serviceId), { mode: 0o600, flag: 'wx' });
+  if (interrupted) throw new Error('Interrupted.');
+  if (checkOnly) {
+    console.log('DEV VPC binding configuration generated successfully.');
+  } else {
+    const childEnv = { ...process.env };
+    delete childEnv.DEV_GATEWAY_SERVICE_ID;
+    const result = await new Promise((resolve, reject) => {
+      child = spawn('npx', ['--yes', 'wrangler@4.169.0', 'deploy', '--config', generated], {
+        cwd: root,
+        env: childEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let output = '';
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+      });
+      child.stderr.on('data', (chunk) => {
+        output += chunk;
+      });
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, output }));
+    });
+    // Wrangler may print binding details. Never emit the protected service ID.
+    const escaped = serviceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    process.stdout.write(result.output.replace(new RegExp(escaped, 'gi'), '[REDACTED]'));
+    if (interrupted || result.code !== 0) process.exitCode = 1;
+  }
+} catch {
+  console.error('Unable to prepare or run the DEV Worker deployment.');
+  process.exitCode = 1;
+} finally {
+  await unlink(generated).catch(() => {});
+}
