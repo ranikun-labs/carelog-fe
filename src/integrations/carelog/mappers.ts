@@ -21,6 +21,7 @@ export interface CustomerEventResponseWire {
   occurredAt?: unknown;
   descriptor?: unknown;
   note?: unknown;
+  revision?: unknown;
 }
 
 export type CustomerEventCreateInput =
@@ -40,6 +41,7 @@ export type CustomerEventCreateInput =
     };
 
 export type CustomerEventPatchBody = {
+  expectedRevision?: number;
   descriptor?: string | null;
   note?: string | null;
   scheduledAt?: string;
@@ -86,12 +88,19 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
   const occurredAt = mapOptionalTimestamp(candidate.occurredAt, 'occurredAt');
   const descriptor = mapOptionalText(candidate.descriptor, 'descriptor');
   const note = mapOptionalText(candidate.note, 'note');
+  const revision = candidate.revision;
+  if (
+    revision !== undefined &&
+    (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0)
+  )
+    throw new CarelogProtocolError('Invalid event revision.', revision);
 
   if (status === 'PLANNED') {
     if (!scheduledAt || occurredAt !== undefined) throw invalidEventInvariant();
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       scheduledAt,
       ...(descriptor === undefined ? {} : { descriptor }),
@@ -103,6 +112,7 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       occurredAt,
       ...(scheduledAt === undefined ? {} : { scheduledAt }),
@@ -115,6 +125,7 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       scheduledAt,
       ...(descriptor === undefined ? {} : { descriptor }),
@@ -160,6 +171,14 @@ export function toCustomerEventPatchBody(
     body.note = nextNote || null;
   } else if (changes.note !== undefined && nextNote === undefined) {
     body.note = null;
+  }
+  if ('note' in body) {
+    if (changes.expectedRevision === undefined)
+      throw new CarelogProtocolError(
+        'Note update requires the revision captured when editing began.',
+        changes,
+      );
+    body.expectedRevision = changes.expectedRevision;
   }
   if (changes.scheduledAt !== undefined) {
     const scheduledAt = normalizeRequiredTimestamp(changes.scheduledAt, 'scheduledAt');

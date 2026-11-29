@@ -131,7 +131,6 @@ describe('EventDetailPage with an injected event port', () => {
     );
     expect(port.edit).toHaveBeenCalledWith(occurredEvent, {
       descriptor: '예정 상담',
-      note: '기존 메모',
       occurredAt: toCanonicalTimestamp('2026-08-11T09:25'),
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');

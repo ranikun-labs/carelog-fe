@@ -137,10 +137,12 @@ describe('Carelog CustomerEvent port', () => {
     await port.edit(serverEvent, {
       scheduledAt: '2026-08-20T10:00:00+09:00',
       note: '수정 메모',
+      expectedRevision: 4,
     });
 
     expect(client.patch).toHaveBeenCalledWith(`/api/v1/customer-events/${eventId}`, {
       note: '수정 메모',
+      expectedRevision: 4,
     });
   });
 

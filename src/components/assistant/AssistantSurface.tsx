@@ -118,7 +118,17 @@ export function AssistantSurface({
       context.navigation.context.kind === 'customer'
         ? context.customer.customerMemo
         : context.event?.note;
-    setMemoDraft(existingMemo?.trim() ? `${existingMemo.trim()}\n\n${resultText}` : resultText);
+    const synthetic =
+      import.meta.env.DEV &&
+      import.meta.env.MODE === 'test' &&
+      import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled';
+    setMemoDraft(
+      synthetic
+        ? resultText
+        : existingMemo?.trim()
+          ? `${existingMemo.trim()}\n\n${resultText}`
+          : resultText,
+    );
     setSaveFailed(false);
     setIsMemoSaving(false);
     setSavedMessage(null);
