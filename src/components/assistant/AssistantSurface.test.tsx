@@ -134,3 +134,45 @@ describe('Assistant surface', () => {
     expect(saveCustomerMemo).toHaveBeenCalledTimes(2);
   });
 });
+
+it('saves the revision captured with the memo draft when the event refreshes', async () => {
+  const event = {
+    id: 'event-1',
+    customerId: customer.id,
+    status: 'PLANNED' as const,
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'original memo',
+    revision: 1,
+  };
+  const context: ResolvedAssistantContext = {
+    navigation: {
+      context: { kind: 'planned-event', customerId: customer.id, eventId: event.id },
+      returnTo: { kind: 'event-detail', customerId: customer.id, eventId: event.id },
+    },
+    customer,
+    event,
+  };
+  const onSave = vi.fn(() => ({ id: event.id }));
+  const adapter = createDeterministicAssistantAdapter({ latencyMs: 0 });
+  const view = (value: ResolvedAssistantContext) => (
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <AssistantSurface
+          context={value}
+          adapter={adapter}
+          onBack={vi.fn()}
+          onSaveEventMemo={onSave}
+        />
+      </I18nProvider>
+    </MemoryRouter>
+  );
+  const { rerender } = render(view(context));
+  fireEvent.change(screen.getByLabelText('직접 질문'), { target: { value: '다음 방문 준비' } });
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+  await screen.findByRole('heading', { name: '정리 결과' });
+  fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+  expect((screen.getByLabelText('메모') as HTMLTextAreaElement).value).toContain('original memo');
+  rerender(view({ ...context, event: { ...event, note: 'updated elsewhere', revision: 2 } }));
+  fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+  expect(onSave).toHaveBeenCalledWith(expect.stringContaining('original memo'), 1);
+});

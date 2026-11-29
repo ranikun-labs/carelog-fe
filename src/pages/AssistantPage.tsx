@@ -64,7 +64,7 @@ export function AssistantPage() {
     });
   }
 
-  function saveEventMemo(memo: string) {
+  function saveEventMemo(memo: string, expectedRevision: number | undefined) {
     if (
       import.meta.env.DEV &&
       import.meta.env.MODE === 'test' &&
@@ -80,7 +80,7 @@ export function AssistantPage() {
     if (!currentEvent) return undefined;
     return eventStore.editEvent(currentEvent.id, {
       note: memo,
-      expectedRevision: currentContext.event.revision,
+      expectedRevision,
     });
   }
 

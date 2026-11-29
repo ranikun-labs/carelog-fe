@@ -14,7 +14,7 @@ interface AssistantSurfaceProps {
   adapter: AssistantAdapter | null;
   onBack: () => void;
   onSaveCustomerMemo?: (memo: string) => unknown;
-  onSaveEventMemo?: (memo: string) => unknown;
+  onSaveEventMemo?: (memo: string, expectedRevision: number | undefined) => unknown;
 }
 
 type RequestState = 'initial' | 'loading' | 'result' | 'error';
@@ -50,6 +50,7 @@ export function AssistantSurface({
   const [requestState, setRequestState] = useState<RequestState>('initial');
   const [result, setResult] = useState<AssistantResult | null>(null);
   const [memoDraft, setMemoDraft] = useState('');
+  const [memoRevision, setMemoRevision] = useState<number | undefined>();
   const [isMemoEditing, setIsMemoEditing] = useState(false);
   const [hasSavedMemo, setHasSavedMemo] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -118,6 +119,9 @@ export function AssistantSurface({
       context.navigation.context.kind === 'customer'
         ? context.customer.customerMemo
         : context.event?.note;
+    setMemoRevision(
+      context.navigation.context.kind === 'customer' ? undefined : context.event?.revision,
+    );
     const synthetic =
       import.meta.env.DEV &&
       import.meta.env.MODE === 'test' &&
@@ -146,7 +150,7 @@ export function AssistantSurface({
       const saved =
         context.navigation.context.kind === 'customer'
           ? onSaveCustomerMemo?.(normalizedMemo)
-          : onSaveEventMemo?.(normalizedMemo);
+          : onSaveEventMemo?.(normalizedMemo, memoRevision);
       if (!saved) {
         setSaveFailed(true);
         return;
