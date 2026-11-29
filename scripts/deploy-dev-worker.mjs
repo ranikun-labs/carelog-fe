@@ -17,7 +17,7 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(serv
   process.exit(1);
 }
 
-if (!checkOnly && process.env.WORKERS_CI === '1' && process.env.WORKERS_CI_BRANCH !== 'dev') {
+if (!checkOnly && (process.env.WORKERS_CI !== '1' || process.env.WORKERS_CI_BRANCH !== 'dev')) {
   console.error('DEV deployment requires the dev branch in Cloudflare Builds.');
   process.exit(1);
 }
@@ -49,13 +49,17 @@ try {
     console.log('DEV VPC binding configuration generated successfully.');
   } else {
     logDir = await mkdtemp(path.join(os.tmpdir(), 'carelog-wrangler-'));
+    if (interrupted) throw new Error('Interrupted.');
     const childEnv = {
       ...process.env,
       WRANGLER_LOG_PATH: logDir,
       WRANGLER_LOG_SANITIZE: 'true',
       WRANGLER_WRITE_LOGS: 'false',
+      WRANGLER_SEND_ERROR_REPORTS: 'false',
     };
     delete childEnv.DEV_GATEWAY_SERVICE_ID;
+    delete childEnv.WRANGLER_OUTPUT_FILE_PATH;
+    delete childEnv.WRANGLER_OUTPUT_FILE_DIRECTORY;
     const result = await new Promise((resolve, reject) => {
       child = spawn('npx', ['--yes', 'wrangler@4.169.0', 'deploy', '--config', generated], {
         cwd: root,
