@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, unlink } from 'node:fs/promises';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -16,7 +17,14 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(serv
   process.exit(1);
 }
 
+if (!checkOnly && process.env.WORKERS_CI === '1' && process.env.WORKERS_CI_BRANCH !== 'dev') {
+  console.error('DEV deployment requires the dev branch in Cloudflare Builds.');
+  process.exit(1);
+}
+
 const generated = path.join(root, `.wrangler-dev-generated-${process.pid}.jsonc`);
+let configCreated = false;
+let logDir;
 let child;
 let interrupted = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -29,12 +37,24 @@ try {
   const template = await readFile(path.join(root, 'wrangler.jsonc'), 'utf8');
   if (template.split(placeholder).length !== 2)
     throw new Error('Invalid Wrangler template placeholder.');
-  await writeFile(generated, template.replace(placeholder, serviceId), { mode: 0o600, flag: 'wx' });
+  const configFile = await open(generated, 'wx', 0o600);
+  configCreated = true;
+  try {
+    await configFile.writeFile(template.replace(placeholder, serviceId));
+  } finally {
+    await configFile.close();
+  }
   if (interrupted) throw new Error('Interrupted.');
   if (checkOnly) {
     console.log('DEV VPC binding configuration generated successfully.');
   } else {
-    const childEnv = { ...process.env };
+    logDir = await mkdtemp(path.join(os.tmpdir(), 'carelog-wrangler-'));
+    const childEnv = {
+      ...process.env,
+      WRANGLER_LOG_PATH: logDir,
+      WRANGLER_LOG_SANITIZE: 'true',
+      WRANGLER_WRITE_LOGS: 'false',
+    };
     delete childEnv.DEV_GATEWAY_SERVICE_ID;
     const result = await new Promise((resolve, reject) => {
       child = spawn('npx', ['--yes', 'wrangler@4.169.0', 'deploy', '--config', generated], {
@@ -63,5 +83,20 @@ try {
   console.error('Unable to prepare or run the DEV Worker deployment.');
   process.exitCode = 1;
 } finally {
-  await unlink(generated).catch(() => {});
+  if (configCreated) {
+    try {
+      await unlink(generated);
+    } catch {
+      console.error('Unable to remove generated DEV Worker configuration.');
+      process.exitCode = 1;
+    }
+  }
+  if (logDir) {
+    try {
+      await rm(logDir, { recursive: true });
+    } catch {
+      console.error('Unable to remove private Wrangler logs.');
+      process.exitCode = 1;
+    }
+  }
 }
