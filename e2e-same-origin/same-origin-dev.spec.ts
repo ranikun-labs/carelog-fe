@@ -5,7 +5,7 @@ import { createMockGateway } from './mock-gateway';
 
 // Requests reach the Worker handler through Playwright's route interception, so the
 // same code that the DEV edge runs answers the page. The Gateway behind it is the mock.
-const GATEWAY_ORIGIN = 'https://gateway.dev.example.test';
+const GATEWAY_ORIGIN = 'http://gateway.internal:8080';
 const REFRESH_KEY = 'carelog.auth.refreshToken';
 
 async function refreshTokenInSession(page: Page): Promise<string | null> {
@@ -41,7 +41,20 @@ test('signup, password login, reload, save, reload, logout work through the same
 }) => {
   const origin = new URL(baseURL!).origin;
   const gateway = createMockGateway({ allowedOrigin: origin });
-  const env: DevEdgeEnv = { GATEWAY_ORIGIN, PUBLIC_ORIGIN: origin };
+  const env: DevEdgeEnv = {
+    GATEWAY_ORIGIN,
+    PUBLIC_ORIGIN: origin,
+    DEV_GATEWAY: {
+      fetch: async (r) =>
+        gateway.fetch(r.url, {
+          method: r.method,
+          headers: r.headers,
+          body: r.body ? await r.arrayBuffer() : undefined,
+          signal: r.signal,
+          redirect: r.redirect,
+        }),
+    },
+  };
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -53,7 +66,6 @@ test('signup, password login, reload, save, reload, logout work through the same
         body: postData ? new Uint8Array(postData) : undefined,
       }),
       env,
-      gateway.fetch,
     );
     await route.fulfill({
       status: response.status,

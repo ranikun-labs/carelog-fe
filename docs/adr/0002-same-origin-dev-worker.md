@@ -3,6 +3,14 @@
 - Status: Accepted for Seoul DEV. Not yet deployed. No Worker or Gateway change was applied from this repository.
 - Scope: `worker/` (edge code), root `wrangler.jsonc`, `e2e-same-origin/`, `src/integrations/carelog/*` (`VITE_CARELOG_API_BASE_URL=/`).
 
+## VPC transport update
+
+The public Gateway transport below is superseded: API requests now use only the `DEV_GATEWAY` Workers VPC Service binding. The root Wrangler file shows the official `vpc_services` binding and `service_id` shape as a commented placeholder; provisioning and the approved ID remain external. The configuration shape follows [Cloudflare VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/). The VPC Service must be configured to reach the private Gateway, and `GATEWAY_ORIGIN` must be an HTTP origin for the private Gateway listener on port 8080; the VPC Service binding selects the actual private destination. HTTP between the tunnel and Gateway is plaintext. No public fetch fallback exists.
+
+Set `PUBLIC_ORIGIN` to the exact intended browser origin, using the approved workers.dev origin. Requests arriving at any other origin are rejected, including assets. API requests with an Origin header must match it, and API methods other than GET or HEAD require it. Registration forwards that exact Origin, while other paths do not forward it. Configure the Gateway registration allowlist accordingly. The VPC path, private Gateway and public origin require independent live verification before activation.
+
+The Worker enables workers.dev and disables preview URLs. The historical public-Gateway description and checklist below record the earlier design and are not the deployment instructions for VPC transport.
+
 ## Context
 
 - The browser must call the Gateway from the same origin as the page. Login, refresh and

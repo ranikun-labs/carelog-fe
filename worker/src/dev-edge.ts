@@ -4,16 +4,15 @@
 // Nothing here logs request or response content: tokens and passwords never leave memory.
 
 export interface DevEdgeEnv {
-  /** Exact HTTPS origin of the shared Gateway, no path (set per environment). */
+  /** Exact HTTP origin for the private Gateway VPC service, no path. */
   GATEWAY_ORIGIN?: string;
   /** Exact origin the browser sees for this Worker. Must be in the Gateway's registration allowlist. */
   PUBLIC_ORIGIN?: string;
   /** Upstream timeout in milliseconds: a whole number from 1 to 60000. Unset means 10000. */
   UPSTREAM_TIMEOUT_MS?: string;
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
+  DEV_GATEWAY?: { fetch: (request: Request) => Promise<Response> };
 }
-
-export type UpstreamFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const REGISTRATION_PATH = '/api/v1/auth/carelog/registration';
 // The complete auth route set the FE calls (src/integrations/carelog/authPort.ts).
@@ -218,20 +217,22 @@ function toEdgeResponse(upstream: Response): Response {
 }
 
 /**
- * Routes one request. `upstreamFetch` is injectable so tests and the Playwright
- * mock Gateway can stand in for the real Gateway.
+ * Routes one request. API traffic can only use the DEV_GATEWAY VPC service binding.
  */
-export async function handleDevEdgeRequest(
-  request: Request,
-  env: DevEdgeEnv,
-  upstreamFetch: UpstreamFetch = (url, init) => fetch(url, init),
-): Promise<Response> {
+export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): Promise<Response> {
   // Checked on the raw string, before any URL normalization, for every path.
   if (isForbiddenRawPath(rawPathOf(request.url))) {
     return jsonResponse(400, 'Invalid request path.');
   }
 
   const url = new URL(request.url);
+  let publicOrigin: string;
+  try {
+    publicOrigin = parseExactOrigin(env.PUBLIC_ORIGIN, 'PUBLIC_ORIGIN');
+  } catch {
+    return jsonResponse(500, 'The DEV edge is not configured.');
+  }
+  if (url.origin !== publicOrigin) return jsonResponse(403, 'Forbidden.');
   if (!isApiNamespace(url.pathname)) {
     if (!env.ASSETS) return jsonResponse(404, messageForStatus(404));
     return env.ASSETS.fetch(request);
@@ -241,11 +242,23 @@ export async function handleDevEdgeRequest(
   if (!isApiPath(url.pathname)) return jsonResponse(404, messageForStatus(404));
 
   let gatewayOrigin: string;
-  let publicOrigin: string;
   let timeoutMs: number;
   try {
-    gatewayOrigin = parseExactOrigin(env.GATEWAY_ORIGIN, 'GATEWAY_ORIGIN');
-    publicOrigin = parseExactOrigin(env.PUBLIC_ORIGIN, 'PUBLIC_ORIGIN');
+    const gateway = new URL(env.GATEWAY_ORIGIN ?? '');
+    if (
+      gateway.protocol !== 'http:' ||
+      gateway.pathname !== '/' ||
+      gateway.search ||
+      gateway.hash ||
+      gateway.username ||
+      gateway.password
+    ) {
+      throw new DevEdgeConfigError('GATEWAY_ORIGIN must be a private HTTP origin.');
+    }
+    gatewayOrigin = gateway.origin;
+    if (!env.DEV_GATEWAY || typeof env.DEV_GATEWAY.fetch !== 'function') {
+      throw new DevEdgeConfigError('DEV_GATEWAY is not bound.');
+    }
     timeoutMs = parseUpstreamTimeout(env.UPSTREAM_TIMEOUT_MS);
   } catch {
     // Fail closed without naming the setting values in the response.
@@ -260,6 +273,14 @@ export async function handleDevEdgeRequest(
     !(request.method === 'POST' && AUTH_POST_PATHS.has(url.pathname))
   ) {
     return jsonResponse(405, 'Method not allowed.', { allow: 'POST' });
+  }
+
+  const incomingOrigin = request.headers.get('origin');
+  if (
+    (incomingOrigin !== null && incomingOrigin !== publicOrigin) ||
+    (request.method !== 'GET' && request.method !== 'HEAD' && incomingOrigin !== publicOrigin)
+  ) {
+    return jsonResponse(403, 'Forbidden.');
   }
 
   const headers = new Headers();
@@ -286,13 +307,15 @@ export async function handleDevEdgeRequest(
 
   let upstream: Response;
   try {
-    upstream = await upstreamFetch(`${gatewayOrigin}${url.pathname}${url.search}`, {
-      method: request.method,
-      headers,
-      redirect: 'manual',
-      body,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    upstream = await env.DEV_GATEWAY!.fetch(
+      new Request(`${gatewayOrigin}${url.pathname}${url.search}`, {
+        method: request.method,
+        headers,
+        redirect: 'manual',
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      }),
+    );
   } catch (error) {
     if (isTimeoutError(error)) {
       return jsonResponse(504, 'The Carelog API did not respond in time.');

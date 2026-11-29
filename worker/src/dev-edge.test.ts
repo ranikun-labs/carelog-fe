@@ -1,10 +1,34 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 
-import { handleDevEdgeRequest, parseExactOrigin, type DevEdgeEnv } from './dev-edge';
+import {
+  handleDevEdgeRequest as handleRequest,
+  parseExactOrigin,
+  type DevEdgeEnv,
+} from './dev-edge';
+
+function handleDevEdgeRequest(
+  request: Request,
+  env: DevEdgeEnv,
+  upstream: (url: string, init: RequestInit) => Promise<Response>,
+) {
+  return handleRequest(request, {
+    ...env,
+    DEV_GATEWAY: {
+      fetch: async (r) =>
+        upstream(r.url, {
+          method: r.method,
+          headers: r.headers,
+          redirect: r.redirect,
+          body: r.body ? await r.arrayBuffer() : undefined,
+          signal: r.signal,
+        }),
+    },
+  });
+}
 
 const PUBLIC = 'https://carelog-dev.example.test';
-const GATEWAY = 'https://gateway.example.test';
+const GATEWAY = 'http://gateway.internal:8080';
 const env: DevEdgeEnv = { GATEWAY_ORIGIN: GATEWAY, PUBLIC_ORIGIN: PUBLIC };
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -19,7 +43,10 @@ function html(status: number, body = '<!doctype html><html><body>SPA</body></htm
 }
 
 function browser(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
-  return new Request(`${PUBLIC}${path}`, init);
+  const headers = new Headers(init.headers);
+  if (init.method && init.method !== 'GET' && init.method !== 'HEAD' && !headers.has('origin'))
+    headers.set('origin', PUBLIC);
+  return new Request(`${PUBLIC}${path}`, { ...init, headers });
 }
 
 /**
@@ -279,7 +306,7 @@ describe('DEV same-origin edge configuration', () => {
     ['gateway with a path', { GATEWAY_ORIGIN: `${GATEWAY}/api`, PUBLIC_ORIGIN: PUBLIC }],
     [
       'plain http gateway',
-      { GATEWAY_ORIGIN: 'http://gateway.example.test', PUBLIC_ORIGIN: PUBLIC },
+      { GATEWAY_ORIGIN: 'https://gateway.example.test', PUBLIC_ORIGIN: PUBLIC },
     ],
     ['missing public origin', { GATEWAY_ORIGIN: GATEWAY, PUBLIC_ORIGIN: '' }],
     [
@@ -435,7 +462,7 @@ describe('DEV same-origin edge auth route allowlist', () => {
       browser('/api/v1/auth/login', {
         method: 'POST',
         body: '{}',
-        headers: { origin: 'https://evil.example.test' },
+        headers: { origin: PUBLIC },
       }),
       env,
       upstream,
@@ -497,6 +524,7 @@ describe('DEV same-origin edge request body cap', () => {
     const response = await handleDevEdgeRequest(
       new Request(`${PUBLIC}/api/v1/auth/login`, {
         method: 'POST',
+        headers: { origin: PUBLIC },
         body: stream,
         duplex: 'half',
       } as RequestInit),
@@ -520,4 +548,42 @@ describe('DEV same-origin edge request body cap', () => {
     const init = (upstream.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect((init.body as ArrayBuffer).byteLength).toBe(64 * 1024);
   });
+});
+
+describe('VPC binding and public origin enforcement', () => {
+  it('fails closed without the VPC binding', async () => {
+    const response = await handleRequest(browser('/api/v1/users/customers'), env);
+    expect(response.status).toBe(500);
+  });
+  it.each(['https://other.workers.dev', 'https://evil.example.test'])(
+    'rejects API and asset requests to %s',
+    async (origin) => {
+      const assets = vi.fn();
+      const upstream = vi.fn();
+      for (const path of ['/api/v1/users/customers', '/app']) {
+        const response = await handleRequest(new Request(`${origin}${path}`), {
+          ...env,
+          ASSETS: { fetch: assets },
+          DEV_GATEWAY: { fetch: upstream },
+        });
+        expect(response.status).toBe(403);
+      }
+      expect(assets).not.toHaveBeenCalled();
+      expect(upstream).not.toHaveBeenCalled();
+    },
+  );
+  it.each([undefined, 'null', 'https://evil.example.test'])(
+    'rejects POST with missing or foreign Origin %s',
+    async (origin) => {
+      const upstream = vi.fn();
+      const headers = new Headers();
+      if (origin !== undefined) headers.set('origin', origin);
+      const response = await handleRequest(
+        new Request(`${PUBLIC}/api/v1/auth/carelog/registration`, { method: 'POST', headers }),
+        { ...env, DEV_GATEWAY: { fetch: upstream } },
+      );
+      expect(response.status).toBe(403);
+      expect(upstream).not.toHaveBeenCalled();
+    },
+  );
 });
