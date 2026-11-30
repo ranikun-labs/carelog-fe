@@ -10,8 +10,11 @@
     {
       "path": "src/components/ui/card.tsx",
       "upstreamPath": "src/components/ui/card.tsx",
-      "mode": "verbatim",
-      "upstreamSha256": "68ebd937cc43570a017281a25cfe404d3c17b9a1149376547bd751066850b84f"
+      "mode": "package",
+      "upstreamSha256": "68ebd937cc43570a017281a25cfe404d3c17b9a1149376547bd751066850b84f",
+      "packageName": "@ranikun-labs/react-ui",
+      "packageVersion": "0.1.0",
+      "localSha256": "85190f1fe88f675bfea0e0b1fed15aaf2cc06137845af85549acba73802444ed"
     },
     {
       "path": "src/components/ui/section-header.tsx",

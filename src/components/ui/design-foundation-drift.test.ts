@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -16,7 +17,9 @@ const root = path.resolve(__dirname, '../../..');
 type LockEntry = {
   path: string;
   upstreamPath: string;
-  mode: 'verbatim' | 'derived';
+  mode: 'verbatim' | 'derived' | 'package';
+  packageName?: string;
+  packageVersion?: string;
   upstreamSha256: string;
   /** 기본 출처(lock.source.sha)와 다른 커밋에서 가져온 파일(예: 이후 추가된 Field/Notice)의 전체 SHA. */
   sourceSha?: string;
@@ -57,13 +60,30 @@ describe('design-foundation.lock.json', () => {
     const entrySourceSha = entry.sourceSha ?? SOURCE_SHA;
 
     it('starts with a provenance header naming the upstream path and short sha', () => {
-      expect(firstLine).toContain(`finance-fe@${entrySourceSha.slice(0, 7)}:${entry.upstreamPath}`);
-      expect(firstLine).toContain(entry.mode === 'verbatim' ? '(verbatim)' : '(derived');
+      if (entry.mode === 'package') {
+        expect(firstLine).toContain(`${entry.packageName}@${entry.packageVersion} (package)`);
+      } else {
+        expect(firstLine).toContain(
+          `finance-fe@${entrySourceSha.slice(0, 7)}:${entry.upstreamPath}`,
+        );
+        expect(firstLine).toContain(entry.mode === 'verbatim' ? '(verbatim)' : '(derived');
+      }
     });
 
     if (entry.mode === 'verbatim') {
       it('is byte-identical to the upstream body (no local edits)', () => {
         expect(sha256(rest.join('\n'))).toBe(entry.upstreamSha256);
+      });
+    } else if (entry.mode === 'package') {
+      it('uses the pinned shared package at the card boundary', () => {
+        const require = createRequire(import.meta.url);
+        const manifest = JSON.parse(
+          readFileSync(require.resolve(`${entry.packageName}/package.json`), 'utf8'),
+        );
+        expect(manifest.name).toBe(entry.packageName);
+        expect(manifest.version).toBe(entry.packageVersion);
+        expect(sha256(content)).toBe(entry.localSha256);
+        expect(content).toContain(`from '${entry.packageName}'`);
       });
     } else {
       it('matches the locked derived hash and declares its patches', () => {
