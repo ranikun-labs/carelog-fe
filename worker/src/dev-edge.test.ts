@@ -29,7 +29,13 @@ function handleDevEdgeRequest(
 
 const PUBLIC = 'https://carelog-dev.example.test';
 const GATEWAY = 'http://gateway.internal:8080';
-const env: DevEdgeEnv = { GATEWAY_ORIGIN: GATEWAY, PUBLIC_ORIGIN: PUBLIC };
+/** A limiter that always allows. Tests that need a denial build their own. */
+const allowAllLimiter = { limit: async () => ({ success: true }) };
+const env: DevEdgeEnv = {
+  GATEWAY_ORIGIN: GATEWAY,
+  PUBLIC_ORIGIN: PUBLIC,
+  AUTH_RATE_LIMITER: allowAllLimiter,
+};
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -211,6 +217,23 @@ describe('DEV same-origin edge error responses', () => {
     expect(response.status).toBe(530);
     expect(response.headers.get('content-type')).toContain('application/json');
     expect(await response.text()).not.toContain('SPA');
+  });
+
+  it.each([
+    ['200', 200],
+    ['201', 201],
+  ])('answers 502 JSON for a non-JSON %s from the Gateway', async (_label, status) => {
+    const upstream = vi.fn(async () => html(status));
+    const response = await handleDevEdgeRequest(browser('/api/v1/users/customers'), env, upstream);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    const text = await response.text();
+    expect(text).not.toContain('SPA');
+    expect(JSON.parse(text)).toEqual({
+      status: 502,
+      message: 'The Carelog API returned an unexpected response.',
+    });
   });
 
   it('answers 502 JSON when the Gateway cannot be reached', async () => {
@@ -586,4 +609,133 @@ describe('VPC binding and public origin enforcement', () => {
       expect(upstream).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('DEV same-origin edge auth POST rate limit', () => {
+  const AUTH_PATHS = [
+    '/api/v1/auth/login',
+    '/api/v1/auth/refresh',
+    '/api/v1/auth/logout',
+    '/api/v1/auth/carelog/registration',
+  ];
+
+  it.each(AUTH_PATHS)('answers 429 JSON with Retry-After before the Gateway for %s', async (path) => {
+    const limiter = { limit: vi.fn(async () => ({ success: false })) };
+    const upstream = vi.fn();
+    const response = await handleDevEdgeRequest(
+      browser(path, { method: 'POST', body: '{}' }),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      upstream,
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('60');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(await response.json()).toEqual({ status: 429, message: 'Too many requests.' });
+    expect(limiter.limit).toHaveBeenCalledTimes(1);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('keys the limit by the verified client address and the path', async () => {
+    const limiter = { limit: vi.fn(async () => ({ success: true })) };
+    await handleDevEdgeRequest(
+      browser('/api/v1/auth/login', {
+        method: 'POST',
+        body: '{}',
+        headers: { 'cf-connecting-ip': '203.0.113.10', 'x-forwarded-for': '10.0.0.66' },
+      }),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      async () => json(200, { status: 200, message: 'ok' }),
+    );
+
+    expect(limiter.limit).toHaveBeenCalledWith({ key: '203.0.113.10|/api/v1/auth/login' });
+  });
+
+  it('does not consult the limiter for non-auth API paths or for rejected methods', async () => {
+    const limiter = { limit: vi.fn(async () => ({ success: false })) };
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok', data: [] }));
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/users/customers'),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      upstream,
+    );
+    const rejected = await handleDevEdgeRequest(
+      browser('/api/v1/auth/login', { method: 'GET' }),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      upstream,
+    );
+
+    expect(response.status).toBe(200);
+    expect(rejected.status).toBe(405);
+    expect(limiter.limit).not.toHaveBeenCalled();
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count a cross-origin POST against the budget', async () => {
+    const limiter = { limit: vi.fn(async () => ({ success: true })) };
+    const response = await handleDevEdgeRequest(
+      new Request(`${PUBLIC}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example.test' },
+        body: '{}',
+      }),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      vi.fn(),
+    );
+
+    expect(response.status).toBe(403);
+    expect(limiter.limit).not.toHaveBeenCalled();
+  });
+
+  it.each(AUTH_PATHS)('fails closed with JSON 500 for %s when the binding is missing', async (path) => {
+    const upstream = vi.fn();
+    const response = await handleDevEdgeRequest(
+      browser(path, { method: 'POST', body: '{}' }),
+      { ...env, AUTH_RATE_LIMITER: undefined },
+      upstream,
+    );
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      status: 500,
+      message: 'The DEV edge is not configured.',
+    });
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('leaves non-auth API paths working when the auth limiter binding is missing', async () => {
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok', data: [] }));
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/users/customers'),
+      { ...env, AUTH_RATE_LIMITER: undefined },
+      upstream,
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed with JSON 503 when the limiter throws, without contacting the Gateway', async () => {
+    const upstream = vi.fn();
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
+      {
+        ...env,
+        AUTH_RATE_LIMITER: {
+          limit: async () => {
+            throw new Error('binding unavailable');
+          },
+        },
+      },
+      upstream,
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      status: 503,
+      message: 'The rate limiter is unavailable.',
+    });
+    expect(upstream).not.toHaveBeenCalled();
+  });
 });

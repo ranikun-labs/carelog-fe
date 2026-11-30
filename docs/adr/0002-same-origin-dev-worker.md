@@ -61,11 +61,20 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   returned when the config is invalid. Nothing reaches the SPA fallback.
 - `wrangler.jsonc` sets `run_worker_first: true`, so the lowercase API namespace never
   goes to static assets.
-- Rate limiting is done at the Cloudflare WAF, not in the Worker. An in-isolate counter is not a
-  global limit, so the Worker adds no guard of its own.
-- The Gateway host is public. This design relies on no Gateway-side limit for login, refresh or
-  registration on that host. So the same WAF rule must also apply there, or the Gateway's ingress must
-  be restricted to the Worker only (checklist 4).
+- Rate limiting on the Worker uses a Cloudflare Rate Limiting binding, `AUTH_RATE_LIMITER`
+  (`wrangler.jsonc` `ratelimits`, `simple` 20 requests per 60 s). Only the four POST auth paths
+  (`login`, `refresh`, `logout`, `carelog/registration`) are counted, before any upstream call, and
+  only after the Origin check. The key is the verified client address (`cf-connecting-ip`) plus the
+  path, so each path has its own budget. A limited request gets JSON 429 with `Retry-After: 60` and
+  `no-store`. An in-isolate counter is not used: it is not a global limit.
+- Fail closed. A missing binding answers JSON 500 on the four auth paths only. A limiter error answers
+  JSON 503. Neither contacts the Gateway. Other `/api` paths are unaffected by the binding.
+- The Gateway host is also reachable without the Worker. The Gateway has no login or refresh limit:
+  `/api/v1/auth/**` routes to Core with no `RequestRateLimiter` (platform-services
+  `gateway-app/src/main/resources/application.yml`, `platform-identity-auth` route). Its limiter covers only
+  carelog registration and Kakao OAuth, and it needs Redis, which the current DEV infra leaves off by default
+  (see Verification). So the Gateway's ingress must be restricted to the Worker only (checklist 4).
+  The edge binding does not protect a direct hit on the Gateway host.
 - `workers_dev` is disabled. The custom domain is the only public entry (checklist 8).
 
 ## Exact values to configure
@@ -79,7 +88,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 | `platform.gateway.carelog-registration-allowed-origins`   | Gateway config                      | exactly the `PUBLIC_ORIGIN` value. Env form assumed to be `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS` (Spring relaxed binding). Verify before enabling.                                                                                                                                                                                                                                                           |
 | `PLATFORM_GATEWAY_AUTH_URI`                               | Gateway env                         | Platform Core, already `http://<prefix>-core.<namespace>:8081` in `platform-infra` `environments/dev/platform/services.tf:51`                                                                                                                                                                                                                                                                                                 |
 | `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS`    | Gateway env                         | Must match the real chain Worker to Tunnel to Gateway. Not verified here. See the deploy checklist.                                                                                                                                                                                                                                                                                                                           |
-| Cloudflare WAF rate-limit rule (proposed starting values) | Cloudflare zone of the Worker route | Expression: `http.request.method eq "POST" and http.request.uri.path in {"/api/v1/auth/login" "/api/v1/auth/refresh" "/api/v1/auth/carelog/registration"}`. Counting: per IP (`ip.src`). Period 60 s, threshold 20 requests, action Block, mitigation 600 s. A clinic behind one NAT IP shares this budget, so tune it after DEV observation. Check the plan supports these period and mitigation values first (checklist 9). |
+| `AUTH_RATE_LIMITER` (`ratelimits` in `wrangler.jsonc`)    | Worker binding                      | `simple`: `limit` 20, `period` 60. Namespace ID is the protected Cloudflare Builds variable `AUTH_RATE_LIMIT_NAMESPACE_ID` (numeric), substituted by `deploy:dev`. A clinic behind one NAT IP shares the per-path budget, so tune it after DEV observation (checklist 9). |
 | Build                                                     | CI or local                         | `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` (outputs `dist/`)                                                                                                                                                                                                                                                                                                                                                             |
 | Deploy                                                    | repository root                     | `wrangler deploy` with the two secrets set. Not run here: no Cloudflare account access.                                                                                                                                                                                                                                                                                                                                       |
 
@@ -99,6 +108,8 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 1. Secrets and vars are set on the Worker: `GATEWAY_ORIGIN`, `PUBLIC_ORIGIN`. `UPSTREAM_TIMEOUT_MS` is
    either unset or a valid value. A missing or malformed secret shows up as 500 JSON on every `/api` call.
+   The protected Cloudflare Builds variables `DEV_GATEWAY_SERVICE_ID` and `AUTH_RATE_LIMIT_NAMESPACE_ID` are set.
+   `deploy:dev` refuses to run without either.
 2. The Gateway allowlist binding name is confirmed, and its value equals `PUBLIC_ORIGIN` exactly.
 3. **Trusted proxy hops (must verify).** Send one login from a known public IP through the Worker.
    Read the client address the Gateway logs or uses for rate limiting. It must be that IP, not a
@@ -106,11 +117,10 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
    `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS` to the hop count that gives this result.
    The Worker overwrites `x-forwarded-for` with `cf-connecting-ip`, and cloudflared may append to it.
    Verify the actual chain. Do not assume it.
-4. **Rate limits on both public hosts (must verify).** The WAF rule must return 429 on the Worker host
-   and on the Gateway host, for login, refresh and registration. Send more than the threshold from one IP
-   to each host and confirm 429 on both. If the Gateway host cannot get the rule, restrict its ingress to
-   the Worker only (for example a Tunnel or Access policy) and record which option was used. A Worker-host
-   pass alone is not enough.
+4. **Gateway host ingress (must verify).** Confirm the Gateway's public DEV hostname accepts only the Worker
+   (for example a Tunnel or Access policy that admits only the Worker). Send a login directly to that host from
+   outside and confirm it is refused. Record which control was used. A Worker-host pass alone is not enough,
+   because the Gateway has no login or refresh limit.
 5. Spot checks on the deployed Worker: `GET /api/v1/auth/login` returns 405 JSON with `Allow: POST`.
    `GET /API/v1/x` returns 404 JSON. `GET /api/v1/x%2fy` returns 400 JSON. An unknown `/api` path returns JSON 404.
 6. `run_worker_first` routing works in the deployed Worker. `/api` and `/api/v1/...` reach the Worker, not assets.
@@ -118,18 +128,28 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 8. **workers.dev disabled (must verify).** `workers_dev: false` is in `wrangler.jsonc`, and a custom domain
    route is set in the deploy environment (no hostname is committed). The `<name>.<subdomain>.workers.dev`
    address returns 404 or is disabled, so the custom domain is the only public entry.
-9. **Plan limits (must verify).** Confirm the Cloudflare plan supports the rate-limit period and mitigation
-   values in the table. Some plans may allow only a 10 s period; this has not been checked here. If the
-   values are not supported, use a supported period with an equivalent threshold and record the values used.
-10. **Preview URL disabled (must verify).** `preview_urls: false` is in `wrangler.jsonc`. The
+9. **Binding values (must verify).** The `simple` binding accepts period 10 or 60 seconds. The deployed config uses
+   limit 20 and period 60 (`Retry-After` is fixed at 60). Confirm the binding deploys with the protected namespace ID.
+   Tune the limit only after DEV observation, and record any change here.
+10. **Live 429 (must verify).** From one client IP, send more than 20 POSTs to `/api/v1/auth/login` within 60 s
+    through the deployed Worker. Confirm 429 JSON with `Retry-After: 60` and `Cache-Control: no-store`.
+    Confirm `/api/v1/auth/refresh` and `/api/v1/auth/carelog/registration` also return 429 independently, and
+    that a non-auth `/api` path from the same IP is not limited by the auth budget. Record the timestamps and status codes.
+11. **Preview URL disabled (must verify).** `preview_urls: false` is in `wrangler.jsonc`. The
     `<version>-<name>.<subdomain>.workers.dev` preview address is not reachable publicly, so the custom domain is the only public entry (checklist 8).
 
 ## Verification
 
-- `worker/src/dev-edge.test.ts` (59 tests): routing and namespace casing, raw path guard, Origin rewrite,
+- `worker/src/dev-edge.test.ts`: routing and namespace casing, raw path guard, Origin rewrite,
   X-Forwarded-For overwrite, auth POST allowlist and 405s, body cap (413), upstream timeout (504),
-  error JSON for 401/404/409/503/530, 502 on unreachable upstream, 3xx, 204, 405, forced `no-store`,
-  header allowlists, and fail-closed config.
+  error JSON for 401/404/409/503/530, 502 on unreachable upstream and on non-JSON 2xx, 3xx, 204, 405, forced `no-store`,
+  header allowlists, fail-closed config, and the auth rate limit (429 with `Retry-After`, per-path key, missing
+  binding 500, limiter error 503, non-auth paths unaffected). Status: NOT_RUN in the authoring environment
+  (`node_modules` absent); run `pnpm test` before merge.
+- Gateway-side evidence (platform-services at `e6b7ad4`, read-only): the registration and Kakao routes have
+  `RequestRateLimiter`, and `OAuthRateLimitFailureClosedFilter` answers 503 when Redis is unavailable. `/api/v1/auth/**`
+  has no limiter. In platform-infra `c48c097`, `enable_valkey` defaults to `false`
+  (`environments/dev/shared/variables.tf`), and no DEV tfvars example sets it. Live DEV state was not checked.
 - `e2e-same-origin/same-origin-dev.spec.ts`: a production build with base `/`. Requests go
   through the same Worker handler via route interception, with a stateful mock Gateway. It covers
   signup, password login, reload with refresh, customer and event save, reload, logout,
@@ -147,9 +167,27 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 - The raw path guard and the auth method allowlist are edge policy, not a substitute for Gateway
   authorization. A client can still send any allowed request, so the Gateway must enforce its own checks.
 
+## Cutover and rollback
+
+Order matters. The Worker code and the deploy command change together, so the protected variables must exist first.
+
+1. Confirm the VPC Service and private Gateway path (above).
+2. Create the Cloudflare rate-limit namespace and set `AUTH_RATE_LIMIT_NAMESPACE_ID` as a protected Cloudflare Builds
+   variable. Set `DEV_GATEWAY_SERVICE_ID` (already required).
+3. Switch the build and deploy commands to `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` and `pnpm deploy:dev`
+   on the dev branch. Record the deploy command in use before the switch so rollback can restore it.
+4. Merge. Verify checklist items 1 to 11.
+
+Rollback:
+- Revert the merge commit. Restore the build and deploy commands recorded in step 3. The reverted deploy path
+  does not need `AUTH_RATE_LIMIT_NAMESPACE_ID`.
+- Disable `workers_dev` by hand in the Cloudflare dashboard if it is enabled, because the revert does not change it.
+- Removing the namespace and variables is optional after rollback. Leaving them is harmless.
+
 ## Open items
 
 - Confirm the Spring env-binding name for the allowlist and the trusted-hop count against the deployed chain (deploy checklist 2 and 3).
 - Confirm the Gateway's public DEV hostname is the one the Worker should use for `GATEWAY_ORIGIN`.
-- Tune the WAF rate-limit values after DEV traffic is observed. The starting values above are not measured.
+- Tune the binding limit (20 per 60 s per path) after DEV traffic is observed. The starting values are not measured.
+- `wrangler.jsonc` currently sets `workers_dev: true`, while the Decision and checklist 8 say it is disabled. Resolve before DEV is shared.
 - The live path has not been exercised: no Worker deploy, no DEV Gateway call, no CI run on this branch.

@@ -9,6 +9,14 @@
     "run_worker_first": true,
   },
   "vpc_services": [{ "binding": "DEV_GATEWAY", "service_id": "__DEV_GATEWAY_SERVICE_ID__" }],
+  // Per-client limit for the four POST auth paths (worker/src/dev-edge.ts). 20 per 60 s per key.
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "__AUTH_RATE_LIMIT_NAMESPACE_ID__",
+      "simple": { "limit": 20, "period": 60 },
+    },
+  ],
   "vars": {
     "UPSTREAM_TIMEOUT_MS": "10000",
     "PUBLIC_ORIGIN": "https://carelog-fe-dev.ranikunlabs.workers.dev",

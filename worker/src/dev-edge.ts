@@ -12,7 +12,19 @@ export interface DevEdgeEnv {
   UPSTREAM_TIMEOUT_MS?: string;
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
   DEV_GATEWAY?: { fetch: (request: Request) => Promise<Response> };
+  /**
+   * Cloudflare Rate Limiting binding for the four POST auth paths. Required for those paths
+   * only; a missing binding fails closed with JSON 500 before the Gateway is contacted.
+   */
+  AUTH_RATE_LIMITER?: AuthRateLimiter;
 }
+
+export interface AuthRateLimiter {
+  limit: (options: { key: string }) => Promise<{ success: boolean }>;
+}
+
+/** Fixed window of the `simple` binding in wrangler.jsonc. Also sent as Retry-After on 429. */
+const AUTH_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 const REGISTRATION_PATH = '/api/v1/auth/carelog/registration';
 // The complete auth route set the FE calls (src/integrations/carelog/authPort.ts).
@@ -131,6 +143,10 @@ function jsonResponse(status: number, message: string, headers: HeadersInit = {}
   return new Response(JSON.stringify({ status, message }), { status, headers: responseHeaders });
 }
 
+function isSuccessStatus(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
 function messageForStatus(status: number): string {
   if (status === 401) return 'Unauthorized.';
   if (status === 403) return 'Forbidden.';
@@ -207,6 +223,10 @@ function toEdgeResponse(upstream: Response): Response {
     // Proxies and tunnels answer with HTML error pages. Replace them so the FE API
     // client always receives the JSON status it expects, never an SPA or proxy page.
     void upstream.body?.cancel();
+    // A non-JSON success is a broken upstream, not a usable answer: report it as 502.
+    if (isSuccessStatus(status)) {
+      return jsonResponse(502, 'The Carelog API returned an unexpected response.');
+    }
     return jsonResponse(status, messageForStatus(status));
   }
   for (const name of FORWARDED_RESPONSE_HEADERS) {
@@ -214,6 +234,33 @@ function toEdgeResponse(upstream: Response): Response {
     if (value !== null) headers.set(name, value);
   }
   return new Response(upstream.body, { status, headers });
+}
+
+/**
+ * Per-client limit for the four POST auth paths, counted at the edge before any upstream call.
+ * Key: verified client address plus path, so each path has its own budget. Fails closed:
+ * a missing binding or a limiter error answers JSON 500 or 503 and nothing is forwarded.
+ * Returns a Response when the request must not proceed, otherwise null.
+ */
+async function checkAuthRateLimit(
+  request: Request,
+  pathname: string,
+  limiter: AuthRateLimiter | undefined,
+): Promise<Response | null> {
+  if (!limiter || typeof limiter.limit !== 'function') {
+    return jsonResponse(500, 'The DEV edge is not configured.');
+  }
+  const clientAddress = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  let outcome: { success: boolean };
+  try {
+    outcome = await limiter.limit({ key: `${clientAddress}|${pathname}` });
+  } catch {
+    return jsonResponse(503, 'The rate limiter is unavailable.');
+  }
+  if (outcome.success) return null;
+  return jsonResponse(429, 'Too many requests.', {
+    'retry-after': String(AUTH_RATE_LIMIT_PERIOD_SECONDS),
+  });
 }
 
 /**
@@ -283,12 +330,18 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
     return jsonResponse(403, 'Forbidden.');
   }
 
+  if (AUTH_POST_PATHS.has(url.pathname)) {
+    const limited = await checkAuthRateLimit(request, url.pathname, env.AUTH_RATE_LIMITER);
+    if (limited) return limited;
+  }
+
   const headers = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  // The Worker's own address is the only client address the Gateway should trust.
+  // The client address Cloudflare verified (cf-connecting-ip) is the only address the Gateway
+  // receives. A client-supplied X-Forwarded-For is never forwarded.
   const clientAddress = request.headers.get('cf-connecting-ip');
   if (clientAddress) headers.set('x-forwarded-for', clientAddress);
   // The Gateway's registration CORS check compares Origin against its allowlist on
