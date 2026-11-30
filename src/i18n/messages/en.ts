@@ -312,6 +312,12 @@ export const en: Messages = {
     leave: 'Leave',
   },
   eventForm: {
+    latestNote: 'Latest saved note',
+    conflictReview:
+      'This event changed. Review your draft against the latest version before saving.',
+    conflictReload: 'Could not load a compatible latest version. Your draft is preserved.',
+    reviewLatest: 'Review and continue editing',
+    retryReload: 'Retry loading',
     savedNotice: 'Saved the event for {{when}}.',
     createTitle: 'Add event',
     editTitle: 'Edit event',
@@ -328,7 +334,8 @@ export const en: Messages = {
     notePlaceholder: 'Leave any useful context.',
     scheduledRequired: 'Enter a scheduled time.',
     scheduledInPast: 'A new scheduled event cannot be saved for a past time. Choose a new time.',
-    timeNonexistent: 'This time does not exist on this device (daylight saving change). Choose another time.',
+    timeNonexistent:
+      'This time does not exist on this device (daylight saving change). Choose another time.',
     occurredRequired: 'Enter a recorded time.',
     cancel: 'Close',
     create: 'Add event',

@@ -69,7 +69,10 @@ export interface EventStoreValue {
   getCustomerSnapshot: (customerId: string) => CustomerEventSnapshot | undefined;
   loadSchedule: (range: CarelogTimeRange) => Promise<void>;
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
-  loadEvent: (eventId: string) => Promise<CustomerEvent>;
+  loadEvent: (
+    eventId: string,
+    options?: { onlyIfStatus?: CustomerEvent['status'] },
+  ) => Promise<CustomerEvent>;
   createEvent: (input: EventCreationInput) => Promise<CustomerEvent>;
   editEvent: (eventId: string, changes: CustomerEventEdit) => Promise<CustomerEvent>;
   cancelEvent: (eventId: string) => Promise<CustomerEvent>;
@@ -278,7 +281,7 @@ export function EventStoreProvider({
   );
 
   const loadEvent = useCallback(
-    async (eventId: string) => {
+    async (eventId: string, options?: { onlyIfStatus?: CustomerEvent['status'] }) => {
       requireSessionOwner();
       const readGeneration = ++eventReadGenerationRef.current;
       const mutationEpoch = mutationEpochRef.current;
@@ -292,7 +295,8 @@ export function EventStoreProvider({
         ) {
           return event;
         }
-        dispatch({ type: 'upsert', event });
+        if (!options?.onlyIfStatus || event.status === options.onlyIfStatus)
+          dispatch({ type: 'upsert', event });
         return event;
       } catch (nextError) {
         if (

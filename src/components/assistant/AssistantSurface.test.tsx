@@ -176,3 +176,55 @@ it('saves the revision captured with the memo draft when the event refreshes', a
   fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
   expect(onSave).toHaveBeenCalledWith(expect.stringContaining('original memo'), 1);
 });
+
+it('keeps a conflicted event memo draft until the latest note is reviewed', async () => {
+  const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+  const event = {
+    id: 'e',
+    customerId: customer.id,
+    status: 'PLANNED' as const,
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'old note',
+    revision: 1,
+  };
+  const context: ResolvedAssistantContext = {
+    navigation: {
+      context: { kind: 'planned-event', customerId: customer.id, eventId: event.id },
+      returnTo: { kind: 'event-detail', customerId: customer.id, eventId: event.id },
+    },
+    customer,
+    event,
+  };
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new CarelogHttpError(409))
+    .mockResolvedValue({ id: event.id });
+  const reload = vi.fn().mockResolvedValue({ ...event, note: 'latest note', revision: 2 });
+  render(
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <AssistantSurface
+          context={context}
+          adapter={createDeterministicAssistantAdapter({ latencyMs: 0 })}
+          onBack={vi.fn()}
+          onSaveEventMemo={save}
+          onReloadEvent={reload}
+        />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByLabelText('직접 질문'), { target: { value: '방문 준비' } });
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+  await screen.findByRole('heading', { name: '정리 결과' });
+  fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+  fireEvent.change(screen.getByLabelText('메모'), { target: { value: 'my draft' } });
+  fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+  await screen.findByText(/latest note/);
+  expect(screen.getByLabelText('메모')).toHaveValue('my draft');
+  expect(screen.getByRole('button', { name: '메모 저장' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '최신 내용 확인 후 계속 수정' }));
+  expect(screen.getByLabelText('메모')).toHaveValue('my draft');
+  fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(save).toHaveBeenLastCalledWith('my draft', 2);
+});

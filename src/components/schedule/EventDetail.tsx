@@ -32,6 +32,7 @@ interface EventDetailProps {
     values: EventFormSubmitValues,
     snapshot: CustomerEvent,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
+  onReloadConflict?: () => Promise<CustomerEvent>;
   onCancelEvent?: () => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onOccurEvent?: (
     occurredAt: string,
@@ -49,6 +50,7 @@ export function EventDetail({
   onOpenAssistant,
   onEdit,
   onCancelEvent,
+  onReloadConflict,
   onOccurEvent,
   startWithOccurrenceConfirmation = false,
 }: EventDetailProps) {
@@ -257,7 +259,7 @@ export function EventDetail({
               {t('eventDetail.askAboutRecord')}
             </Button>
           ) : null}
-          {onEdit ? (
+          {onEdit && event.status !== 'CANCELLED' ? (
             <Button
               type="button"
               variant="text"
@@ -415,6 +417,8 @@ export function EventDetail({
             await onEdit(values, editSnapshot);
             setIsEditing(false);
           }}
+          onReloadConflict={onReloadConflict}
+          onRebaseConflict={setEditSnapshot}
           onCancel={() => setIsEditing(false)}
         />
       ) : null}

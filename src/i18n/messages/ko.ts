@@ -305,6 +305,11 @@ export const ko: Messages = {
     leave: '나가기',
   },
   eventForm: {
+    latestNote: '최신 저장 메모',
+    conflictReview: '일정이 변경되었어요. 최신 내용과 작성 중인 내용을 확인한 뒤 저장해 주세요.',
+    conflictReload: '최신 일정을 불러오지 못했어요. 작성 중인 내용은 유지됩니다.',
+    reviewLatest: '최신 내용 확인 후 계속 수정',
+    retryReload: '다시 불러오기',
     savedNotice: '{{when}} 일정을 저장했어요.',
     createTitle: '일정 추가',
     editTitle: '일정 수정',
@@ -321,7 +326,8 @@ export const ko: Messages = {
     notePlaceholder: '필요한 내용을 남겨 주세요.',
     scheduledRequired: '예정 시각을 입력해 주세요.',
     scheduledInPast: '지난 시각으로는 새 일정을 저장할 수 없어요. 예정 시각을 다시 골라 주세요.',
-    timeNonexistent: '이 기기 시간대에는 없는 시각이에요(서머타임 전환 시각). 다른 시각을 골라 주세요.',
+    timeNonexistent:
+      '이 기기 시간대에는 없는 시각이에요(서머타임 전환 시각). 다른 시각을 골라 주세요.',
     occurredRequired: '기록 시각을 입력해 주세요.',
     cancel: '닫기',
     create: '일정 추가',

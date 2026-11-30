@@ -158,12 +158,20 @@ export function EventDetailPage({
   ): Promise<CustomerEvent | undefined> {
     if (!editEvent) return undefined;
     const changes: CustomerEventEdit = {
-      descriptor: values.descriptor,
+      ...(values.descriptor.trim() !== (snapshot.descriptor ?? '').trim()
+        ? { descriptor: values.descriptor }
+        : {}),
       ...(values.note.trim() !== (snapshot.note ?? '').trim()
         ? { note: values.note, expectedRevision: snapshot.revision }
         : {}),
-      ...(values.scheduledAt ? { scheduledAt: values.scheduledAt } : {}),
-      ...(values.occurredAt ? { occurredAt: values.occurredAt } : {}),
+      ...(values.scheduledAt &&
+      (snapshot.status !== 'PLANNED' || values.scheduledAt !== snapshot.scheduledAt)
+        ? { scheduledAt: values.scheduledAt }
+        : {}),
+      ...(values.occurredAt &&
+      (snapshot.status !== 'OCCURRED' || values.occurredAt !== snapshot.occurredAt)
+        ? { occurredAt: values.occurredAt }
+        : {}),
     };
     const updatedEvent = await editEvent(currentEvent.id, changes);
     if (updatedEvent) returnToAgenda(updatedEvent);
@@ -248,7 +256,12 @@ export function EventDetailPage({
                 ? () => adaptiveHost.openCustomerFromEvent(currentCustomer.id)
                 : undefined
             }
-            onEdit={editEvent && currentEvent.status !== 'CANCELLED' ? handleEdit : undefined}
+            onReloadConflict={
+              loadEvent
+                ? () => loadEvent(currentEvent.id, { onlyIfStatus: currentEvent.status })
+                : undefined
+            }
+            onEdit={editEvent ? handleEdit : undefined}
             onCancelEvent={
               cancelEvent && currentEvent.status === 'PLANNED' ? handleCancel : undefined
             }

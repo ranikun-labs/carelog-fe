@@ -9,6 +9,7 @@ import { Notice } from '@/components/ui/notice';
 import { TextField } from '@/components/ui/text-field';
 import type { CustomerEvent } from '@/domain/customerEvent';
 import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogHttpStatus } from '@/integrations/carelog/errors';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
 import type { EventFormDraft } from '@/state/EventCreateDraftContext';
@@ -43,6 +44,8 @@ interface EventFormProps {
   onDiscard?: () => void;
   onSubmit: (values: EventFormSubmitValues) => void | Promise<void>;
   onValidationFailure?: () => void;
+  onReloadConflict?: () => Promise<CustomerEvent>;
+  onRebaseConflict?: (event: CustomerEvent) => void;
   onCancel: () => void;
   /** 새 예정 일정의 과거 시각 검사 기준 시각. 테스트는 주입하고, 생략하면 제출 시점의 현재 시각을 쓴다. */
   getNow?: () => Date;
@@ -59,6 +62,8 @@ export function EventForm({
   onDiscard,
   onSubmit,
   onValidationFailure,
+  onReloadConflict,
+  onRebaseConflict,
   onCancel,
   getNow = () => new Date(),
 }: EventFormProps) {
@@ -84,6 +89,9 @@ export function EventForm({
       : toDateTimeLocalValue(initialValues?.occurredAt ?? now.toISOString()),
   );
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [latest, setLatest] = useState<CustomerEvent | null>(null);
+  const [isReloading, setIsReloading] = useState(false);
   const [timeErrorKind, setTimeErrorKind] = useState<'required' | 'past' | 'nonexistent' | null>(
     null,
   );
@@ -110,9 +118,50 @@ export function EventForm({
     );
   };
 
+  async function reloadConflict() {
+    if (!onReloadConflict || isReloading) return;
+    setIsReloading(true);
+    try {
+      const refreshed = await onReloadConflict();
+      if (
+        refreshed.id !== event?.id ||
+        refreshed.status !== event.status ||
+        refreshed.revision === undefined
+      )
+        throw new Error('Event cannot be safely rebased');
+      setLatest(refreshed);
+    } catch {
+      setLatest(null);
+    } finally {
+      setIsReloading(false);
+    }
+  }
+
+  function reviewLatest() {
+    if (!latest || !event || !onRebaseConflict) return;
+    if (descriptor === (event.descriptor ?? '')) setDescriptor(latest.descriptor ?? '');
+    if (note === (event.note ?? '')) setNote(latest.note ?? '');
+    if (
+      event.status === 'PLANNED' &&
+      latest.status === 'PLANNED' &&
+      scheduledAt === toDateTimeLocalValue(event.scheduledAt)
+    )
+      setScheduledAt(toDateTimeLocalValue(latest.scheduledAt));
+    if (
+      event.status === 'OCCURRED' &&
+      latest.status === 'OCCURRED' &&
+      occurredAt === toDateTimeLocalValue(event.occurredAt)
+    )
+      setOccurredAt(toDateTimeLocalValue(latest.occurredAt));
+    onRebaseConflict(latest);
+    setLatest(null);
+    setConflict(false);
+    setError(null);
+  }
+
   function submit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    if (submitLockRef.current) return;
+    if (submitLockRef.current || conflict) return;
     const time = status === 'PLANNED' ? scheduledAt : occurredAt;
     if (!time) {
       onValidationFailure?.();
@@ -180,6 +229,10 @@ export function EventForm({
       )
       .catch((submitError: unknown) => {
         setError(t(getCarelogMessageKey(submitError)));
+        if (isEdit && getCarelogHttpStatus(submitError) === 409) {
+          setConflict(true);
+          void reloadConflict();
+        }
         submitLockRef.current = false;
         setIsSubmitting(false);
       });
@@ -225,7 +278,7 @@ export function EventForm({
             variant="text-neutral"
             size="sm"
             onClick={onCancel}
-            disabled={isSubmitting}
+            disabled={isSubmitting || conflict}
             data-event-form-cancel
           >
             {t('eventForm.cancel')}
@@ -259,7 +312,7 @@ export function EventForm({
                     name="event-kind"
                     value={value}
                     checked={status === value}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || conflict}
                     onChange={() => {
                       setStatus(value);
                       setTimeErrorKind(null);
@@ -326,6 +379,30 @@ export function EventForm({
           </Notice>
         ) : null}
 
+        {conflict ? (
+          <div role="status" className="mt-4">
+            <p>{latest ? t('eventForm.conflictReview') : t('eventForm.conflictReload')}</p>
+            {latest ? (
+              <p>
+                {t('eventForm.latestNote')}: {latest.note ?? '—'}
+              </p>
+            ) : null}
+            {latest ? (
+              <Button type="button" onClick={reviewLatest}>
+                {t('eventForm.reviewLatest')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={isReloading || !onReloadConflict}
+                onClick={() => void reloadConflict()}
+              >
+                {t('eventForm.retryReload')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+
         <div
           className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
           data-event-form-actions
@@ -334,7 +411,7 @@ export function EventForm({
             type="submit"
             className="w-full sm:w-auto"
             data-event-form-submit
-            disabled={isSubmitting}
+            disabled={isSubmitting || conflict}
           >
             {isEdit ? t('eventForm.save') : t('eventForm.create')}
           </Button>

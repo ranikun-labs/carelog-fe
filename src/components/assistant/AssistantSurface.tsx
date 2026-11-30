@@ -7,6 +7,8 @@ import { AdaptiveSurface, AdaptiveSurfaceContent } from '@/components/layout/ada
 import { formatAgendaDateTime } from '@/components/schedule/agendaModel';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/I18nContext';
+import { getCarelogHttpStatus } from '@/integrations/carelog/errors';
+import type { CustomerEvent } from '@/domain/customerEvent';
 import { useOptionalCustomerFormDraft } from '@/state/CustomerFormDraftContext';
 
 interface AssistantSurfaceProps {
@@ -15,6 +17,7 @@ interface AssistantSurfaceProps {
   onBack: () => void;
   onSaveCustomerMemo?: (memo: string) => unknown;
   onSaveEventMemo?: (memo: string, expectedRevision: number | undefined) => unknown;
+  onReloadEvent?: () => Promise<CustomerEvent>;
 }
 
 type RequestState = 'initial' | 'loading' | 'result' | 'error';
@@ -35,6 +38,7 @@ export function AssistantSurface({
   onBack,
   onSaveCustomerMemo,
   onSaveEventMemo,
+  onReloadEvent,
 }: AssistantSurfaceProps) {
   const { locale, t } = useTranslation();
   const draftStore = useOptionalCustomerFormDraft();
@@ -50,6 +54,9 @@ export function AssistantSurface({
   const [requestState, setRequestState] = useState<RequestState>('initial');
   const [result, setResult] = useState<AssistantResult | null>(null);
   const [memoDraft, setMemoDraft] = useState('');
+  const [memoConflict, setMemoConflict] = useState(false);
+  const [latestEvent, setLatestEvent] = useState<CustomerEvent | null>(null);
+  const [reloadingEvent, setReloadingEvent] = useState(false);
   const [memoRevision, setMemoRevision] = useState<number | undefined>();
   const [isMemoEditing, setIsMemoEditing] = useState(false);
   const [hasSavedMemo, setHasSavedMemo] = useState(false);
@@ -139,9 +146,28 @@ export function AssistantSurface({
     setIsMemoEditing(true);
   }
 
+  async function reloadEvent() {
+    if (!onReloadEvent || reloadingEvent) return;
+    setReloadingEvent(true);
+    try {
+      const latest = await onReloadEvent();
+      if (
+        latest.id !== context.event?.id ||
+        latest.status !== context.event.status ||
+        latest.revision === undefined
+      )
+        throw new Error('Event cannot be safely rebased');
+      setLatestEvent(latest);
+    } catch {
+      setLatestEvent(null);
+    } finally {
+      setReloadingEvent(false);
+    }
+  }
+
   async function saveMemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isMemoSaving) return;
+    if (isMemoSaving || memoConflict) return;
     const normalizedMemo = memoDraft.trim();
     setSaveFailed(false);
     setSavedMessage(null);
@@ -165,8 +191,12 @@ export function AssistantSurface({
           ? t('assistant.savedCustomerMemo')
           : t('assistant.savedEventMemo'),
       );
-    } catch {
+    } catch (error) {
       setSaveFailed(true);
+      if (context.navigation.context.kind !== 'customer' && getCarelogHttpStatus(error) === 409) {
+        setMemoConflict(true);
+        void reloadEvent();
+      }
     } finally {
       setIsMemoSaving(false);
     }
@@ -362,6 +392,41 @@ export function AssistantSurface({
                       {t('assistant.saveError')}
                     </p>
                   ) : null}
+                  {memoConflict ? (
+                    <div role="status">
+                      <p>
+                        {latestEvent
+                          ? t('eventForm.conflictReview')
+                          : t('eventForm.conflictReload')}
+                      </p>
+                      {latestEvent ? (
+                        <>
+                          <p>
+                            {t('eventForm.latestNote')}: {latestEvent.note ?? '—'}
+                          </p>
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              setMemoRevision(latestEvent.revision);
+                              setLatestEvent(null);
+                              setMemoConflict(false);
+                              setSaveFailed(false);
+                            }}
+                          >
+                            {t('eventForm.reviewLatest')}
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          disabled={reloadingEvent || !onReloadEvent}
+                          onClick={() => void reloadEvent()}
+                        >
+                          {t('eventForm.retryReload')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
                   <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <Button
                       type="button"
@@ -371,7 +436,11 @@ export function AssistantSurface({
                     >
                       {t('assistant.cancelMemo')}
                     </Button>
-                    <Button type="submit" data-assistant-memo-save disabled={isMemoSaving}>
+                    <Button
+                      type="submit"
+                      data-assistant-memo-save
+                      disabled={isMemoSaving || memoConflict}
+                    >
                       {t('assistant.saveMemo')}
                     </Button>
                   </div>

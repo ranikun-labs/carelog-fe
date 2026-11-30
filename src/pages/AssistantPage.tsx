@@ -93,6 +93,14 @@ export function AssistantPage() {
       onSaveCustomerMemo={
         currentNavigation.context.kind === 'customer' ? saveCustomerMemo : undefined
       }
+      onReloadEvent={
+        eventStore && currentContext.event
+          ? () =>
+              eventStore.loadEvent(currentContext.event!.id, {
+                onlyIfStatus: currentContext.event!.status,
+              })
+          : undefined
+      }
       onSaveEventMemo={currentNavigation.context.kind === 'customer' ? undefined : saveEventMemo}
     />
   );

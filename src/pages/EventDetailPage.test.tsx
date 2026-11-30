@@ -130,7 +130,6 @@ describe('EventDetailPage with an injected event port', () => {
       expect(screen.getByRole('heading', { name: '일정 테스트 화면' })).toBeVisible(),
     );
     expect(port.edit).toHaveBeenCalledWith(occurredEvent, {
-      descriptor: '예정 상담',
       occurredAt: toCanonicalTimestamp('2026-08-11T09:25'),
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');

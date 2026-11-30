@@ -38,3 +38,69 @@ it('keeps the opened event revision after a refreshed event arrives', async () =
   await waitFor(() => expect(onEdit).toHaveBeenCalled());
   expect(onEdit.mock.calls[0][1]).toMatchObject({ revision: 1, note: '처음' });
 });
+
+it('preserves the draft on conflict and requires review of the latest revision before retry', async () => {
+  const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+  const original: CustomerEvent = {
+    id: 'event',
+    customerId: 'customer',
+    status: 'PLANNED',
+    descriptor: 'old purpose',
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'old note',
+    revision: 1,
+  };
+  const latest: CustomerEvent = {
+    ...original,
+    descriptor: 'new purpose',
+    scheduledAt: '2026-12-02T12:00:00Z',
+    note: 'other note',
+    revision: 2,
+  };
+  const onEdit = vi.fn().mockRejectedValueOnce(new CarelogHttpError(409)).mockResolvedValue(latest);
+  const reload = vi.fn().mockResolvedValue(latest);
+  const { container } = render(
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <EventDetail
+          event={original}
+          customerName="고객"
+          customerPath="/"
+          now={new Date('2026-11-27T00:00:00Z')}
+          onEdit={onEdit}
+          onReloadConflict={reload}
+        />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(container.querySelector('[data-event-action="edit"]')!);
+  fireEvent.change(container.querySelector('[data-event-field="note"]')!, {
+    target: { value: 'my draft' },
+  });
+  fireEvent.submit(container.querySelector('[data-event-form]')!);
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(container.textContent).toContain('최신 내용 확인 후 계속 수정'));
+  expect((container.querySelector('[data-event-field="note"]') as HTMLTextAreaElement).value).toBe(
+    'my draft',
+  );
+  expect((container.querySelector('[data-event-form-submit]') as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(
+    [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === '최신 내용 확인 후 계속 수정',
+    )!,
+  );
+  expect(
+    (container.querySelector('[data-event-field="descriptor"]') as HTMLInputElement).value,
+  ).toBe('new purpose');
+  expect(
+    (container.querySelector('[data-event-field="scheduledAt"]') as HTMLInputElement).value,
+  ).toBe('2026-12-02T12:00');
+  expect((container.querySelector('[data-event-field="note"]') as HTMLTextAreaElement).value).toBe(
+    'my draft',
+  );
+  fireEvent.submit(container.querySelector('[data-event-form]')!);
+  await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(2));
+  expect(onEdit.mock.calls[1][1]).toMatchObject({ revision: 2, note: 'other note' });
+});
