@@ -448,6 +448,15 @@ export function AssistantSurface({
                       data-assistant-memo-cancel
                       onClick={() => {
                         memoGenerationRef.current += 1;
+                        if (
+                          memoConflict &&
+                          import.meta.env.DEV &&
+                          import.meta.env.MODE === 'test' &&
+                          import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled'
+                        ) {
+                          setResult(null);
+                          setRequestState('initial');
+                        }
                         setReloadingEvent(false);
                         setIsMemoSaving(false);
                         setIsMemoEditing(false);

@@ -325,3 +325,56 @@ it('retains a conflicted draft without retry when no compatible reload exists', 
   expect(screen.getByRole('button', { name: '메모 저장' })).toBeDisabled();
   expect(save).toHaveBeenCalledTimes(1);
 });
+
+it('requires a new synthetic preparation after a conflicted draft is cancelled', async () => {
+  vi.stubEnv('VITE_SYNTHETIC_PANEL', 'enabled');
+  try {
+    const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+    const event = {
+      id: 'e',
+      customerId: customer.id,
+      status: 'PLANNED' as const,
+      scheduledAt: '2026-12-01T10:00:00Z',
+      note: 'old',
+      revision: 1,
+    };
+    const context: ResolvedAssistantContext = {
+      navigation: {
+        context: { kind: 'planned-event', customerId: customer.id, eventId: event.id },
+        returnTo: { kind: 'event-detail', customerId: customer.id, eventId: event.id },
+      },
+      customer,
+      event,
+    };
+    const adapter = createDeterministicAssistantAdapter({ latencyMs: 0 });
+    const request = vi.spyOn(adapter, 'request');
+    const save = vi.fn().mockRejectedValue(new CarelogHttpError(409));
+    render(
+      <MemoryRouter>
+        <I18nProvider locale="ko">
+          <AssistantSurface
+            context={context}
+            adapter={adapter}
+            onBack={vi.fn()}
+            onSaveEventMemo={save}
+          />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('직접 질문'), { target: { value: '방문 준비' } });
+    fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+    await screen.findByRole('heading', { name: '정리 결과' });
+    fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+    fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+    await screen.findByText(
+      '이 화면에서는 최신 메모를 불러올 수 없어요. 편집을 닫고 다시 시작해 주세요.',
+    );
+    fireEvent.click(document.querySelector('[data-assistant-memo-cancel]')!);
+    expect(screen.queryByRole('button', { name: '메모에 추가' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+    await screen.findByRole('heading', { name: '정리 결과' });
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
