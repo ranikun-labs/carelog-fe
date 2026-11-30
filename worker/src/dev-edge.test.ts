@@ -415,26 +415,42 @@ describe('DEV same-origin edge upstream timeout', () => {
     }
   });
 
-  it('answers 504 JSON when the Gateway does not respond in time', async () => {
-    // Checks the TimeoutError to 504 mapping. The stub rejects with the runtime's TimeoutError
-    // after the configured 20 ms. Driving a real AbortSignal.timeout() abort from inside this
-    // test did not deliver under vitest's Node worker (cause not isolated). The signal wiring
-    // is covered by the 10 s AbortSignal.timeout spy test above.
-    const response = await handleDevEdgeRequest(
-      browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
-      { ...env, UPSTREAM_TIMEOUT_MS: '20' },
-      () =>
-        new Promise<Response>((_resolve, reject) => {
-          setTimeout(() => reject(new DOMException('timed out', 'TimeoutError')), 20);
-        }),
-    );
+  it(
+    'answers 504 JSON when the Gateway does not respond in time',
+    async () => {
+      // Real AbortSignal.timeout(50), no spy. The stub rejects only when the signal the handler
+      // passed to fetch fires abort. Removing that wiring leaves the stub pending, so this test
+      // fails at its 2 s limit instead of passing.
+      // Under vitest, the unref'd AbortSignal.timeout expiry did not fire unless a ref'd timer
+      // was pending, so the stub holds one (1 s). It is created here, inside the stub, because a
+      // timer created before the call did not keep the expiry alive in the probe.
+      const started = Date.now();
+      const response = await handleRequest(
+        browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
+        {
+          ...env,
+          UPSTREAM_TIMEOUT_MS: '50',
+          DEV_GATEWAY: {
+            fetch: (request) =>
+              new Promise<Response>((_resolve, reject) => {
+                const signal = request.signal;
+                if (signal.aborted) return reject(signal.reason);
+                signal.addEventListener('abort', () => reject(signal.reason));
+                setTimeout(() => undefined, 1_000);
+              }),
+          },
+        },
+      );
 
-    expect(response.status).toBe(504);
-    expect(await response.json()).toEqual({
-      status: 504,
-      message: 'The Carelog API did not respond in time.',
-    });
-  });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(40);
+      expect(response.status).toBe(504);
+      expect(await response.json()).toEqual({
+        status: 504,
+        message: 'The Carelog API did not respond in time.',
+      });
+    },
+    2_000,
+  );
 
   it.each(['0', '-5', 'ten', '1.5', '60001'])(
     'fails closed with JSON 500 for UPSTREAM_TIMEOUT_MS=%s',

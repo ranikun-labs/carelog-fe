@@ -29,8 +29,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   The FE is built with `VITE_CARELOG_API_BASE_URL=/`, so all calls are relative.
 - `PUBLIC_ORIGIN` is the exact browser origin of the Worker. The Worker sends it as `Origin`
   only on `POST /api/v1/auth/carelog/registration`. That origin must be in the Gateway allowlist.
-- `GATEWAY_ORIGIN` is the exact HTTPS origin of the public DEV Gateway, with no path.
-  Under the VPC transport it is a Worker var in `wrangler.jsonc`, and the committed loopback value is routed by the VPC binding. Plain HTTP is accepted only for loopback.
+- `GATEWAY_ORIGIN` is an exact HTTP origin with no path (current transport: VPC). The committed value is `http://127.0.0.1:8080`, and the `DEV_GATEWAY` binding selects the private destination. The handler rejects any other scheme (`handleDevEdgeRequest` in `worker/src/dev-edge.ts`, `gateway.protocol !== 'http:'`).
 - Raw path guard, for every path. It reads `request.url` as the runtime delivers it, before the URL
   parser runs on it. The request is rejected with JSON 400 if the path contains `%2f`, `%5c` or `%2e`
   (case-insensitive), `;`, `\`, `//`, a `..` segment, or a percent-encoded unreserved character (for
@@ -50,10 +49,12 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 - Request body is capped at 64 KiB. A declared `Content-Length` over the cap, or a streamed body
   that goes over it, gets JSON 413 before anything is forwarded.
 - Upstream timeout is `AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)`, default 10000 ms, accepted range
-  1 to 60000. It covers the wait for upstream response headers only. A timed-out upstream call gets
-  JSON 504. Once headers arrive the body streams through with no timeout, so a mid-body cut cannot
-  become a 504. The client's request body is read before the upstream call and outside this timeout.
-  It is bounded by the 64 KiB cap, not by time. Invalid config fails closed with JSON 500.
+  1 to 60000. The signal is attached to the whole upstream fetch, including body streaming. A call that
+  has not produced headers in time gets JSON 504. The signal also covers the body after headers arrive, so
+  a body that stalls past the timeout is cut mid-stream. The FE then sees a network error (`CarelogNetworkError`),
+  not a 504. This is the intended behaviour and must be measured live (checklist 12). The client's request body is
+  read before the upstream call and outside this timeout; it is bounded by the 64 KiB cap, not by time.
+  Invalid config fails closed with JSON 500.
 - Forwarded response headers are `content-type`, `retry-after`, `www-authenticate`. `Set-Cookie`
   and `Location` are dropped. Every `/api` response is `Cache-Control: no-store`.
 - Errors stay JSON. An upstream HTML page is replaced with `{status, message}` at the same status.
@@ -90,8 +91,8 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 | Name                                                      | Where                               | Value                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`                                           | Worker var (`wrangler.jsonc` `vars`) | `https://<dev-fe-host>` (scheme, host, port; no path). Example form only.                                                                                                                                                                                                                                                                                                                                                     |
-| `GATEWAY_ORIGIN`                                          | Worker var (`wrangler.jsonc` `vars`); committed value is the loopback origin routed by the VPC binding | `https://<dev-api-host>` (the public Cloudflare Tunnel hostname that maps to the Gateway, no path).                                                                                                                                                                                                                                                                                                                           |
+| `PUBLIC_ORIGIN`                                           | Worker var (`wrangler.jsonc` `vars`) | `https://carelog-fe-dev.ranikunlabs.workers.dev` (the current workers.dev entrypoint; no path, no trailing slash). |
+| `GATEWAY_ORIGIN`                                          | Worker var (`wrangler.jsonc` `vars`) | `http://127.0.0.1:8080`. Plain HTTP is the only accepted scheme; the VPC binding routes it to the private Gateway. |
 | `UPSTREAM_TIMEOUT_MS`                                     | Worker var (`[vars]`)               | `10000` (default when unset). Whole number, 1 to 60000. Keep it below the Tunnel and Cloudflare idle timeouts.                                                                                                                                                                                                                                                                                                                |
 | `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ENABLED`           | Gateway env                         | `true`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `platform.gateway.carelog-registration-allowed-origins`   | Gateway config                      | exactly the `PUBLIC_ORIGIN` value. Env form assumed to be `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS` (Spring relaxed binding). Verify before enabling.                                                                                                                                                                                                                                                           |
@@ -99,16 +100,16 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 | `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS`    | Gateway env                         | Must match the real chain Worker to Tunnel to Gateway. Not verified here. See the deploy checklist.                                                                                                                                                                                                                                                                                                                           |
 | `AUTH_RATE_LIMITER` (`ratelimits` in `wrangler.jsonc`)    | Worker binding                      | `simple`: `limit` 20, `period` 60. Namespace ID is the protected Cloudflare Builds variable `AUTH_RATE_LIMIT_NAMESPACE_ID` (numeric), substituted by `deploy:dev`. A clinic behind one NAT IP shares the per-path budget, so tune it after DEV observation (checklist 9). |
 | Build                                                     | CI or local                         | `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` (outputs `dist/`)                                                                                                                                                                                                                                                                                                                                                             |
-| Deploy                                                    | repository root                     | `wrangler deploy` with the two secrets set. Not run here: no Cloudflare account access.                                                                                                                                                                                                                                                                                                                                       |
+| Deploy                                                    | repository root                     | `pnpm deploy:dev` on the dev branch in Cloudflare Builds (`WORKERS_CI=1`, `WORKERS_CI_BRANCH=dev`). Requires the protected variables `DEV_GATEWAY_SERVICE_ID` and `AUTH_RATE_LIMIT_NAMESPACE_ID`. Not run here: no Cloudflare account access. |
 
-## 배포 대상 정보 (미정)
+## 배포 대상 정보 (VPC 전환 전 기록. 아래 항목 중 PUBLIC/GATEWAY_ORIGIN은 현재 값으로 갱신됨)
 
 아래 값은 모두 아직 정해지지 않았다. 실제 값은 배포 환경에서만 설정하고 저장소에 커밋하지 않는다.
 
 - Worker 이름: `carelog-fe-dev`. 루트 `wrangler.jsonc`가 유일한 정의다.
 - routes / custom domain: 미정. `routes`는 배포 환경에서 지정하며 호스트명을 커밋하지 않는다.
-- `PUBLIC_ORIGIN` (Worker var): 미정. 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
-- `GATEWAY_ORIGIN` (Worker var): 미정. 형식은 `https://<host>`이며 경로를 붙이지 않는다.
+- `PUBLIC_ORIGIN` (Worker var): `https://carelog-fe-dev.ranikunlabs.workers.dev`로 확정(현재 workers.dev 진입점). 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
+- `GATEWAY_ORIGIN` (Worker var): `http://127.0.0.1:8080`(VPC 전송). 공개 Gateway 호스트명이 아니다.
 - Cloudflare account / zone: 미정.
 - Gateway env `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS`: 값은 `PUBLIC_ORIGIN`과 문자 단위로 정확히 같아야 한다(`https://host`, 끝 슬래시 없음). 다르면 등록 요청이 403으로 거부된다.
 - Gateway env `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS`: cloudflared가 `X-Forwarded-For`를 덧붙이지 않으면 `1`, 덧붙이면 `2`. 값은 추정하지 말고 checklist 3의 실측으로 정한다.
@@ -116,7 +117,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 ## Deploy checklist (must verify before the DEV URL is shared)
 
 1. Vars are set on the Worker: `GATEWAY_ORIGIN`, `PUBLIC_ORIGIN` (both in `wrangler.jsonc` `vars`). `UPSTREAM_TIMEOUT_MS` is
-   either unset or a valid value. A missing or malformed secret shows up as 500 JSON on every `/api` call.
+   either unset or a valid value. A missing or malformed var shows up as 500 JSON on every `/api` call.
    The protected Cloudflare Builds variables `DEV_GATEWAY_SERVICE_ID` and `AUTH_RATE_LIMIT_NAMESPACE_ID` are set.
    `deploy:dev` refuses to run without either.
 2. The Gateway allowlist binding name is confirmed, and its value equals `PUBLIC_ORIGIN` exactly.
@@ -147,6 +148,11 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 11. **Preview URL disabled (must verify).** `preview_urls: false` is in `wrangler.jsonc`. The
     `<version>-<name>.<subdomain>.workers.dev` preview address is not reachable publicly, so the custom domain is the only public entry (checklist 8).
 
+12. **workerd abort behaviour (must measure after deploy).** Point one DEV auth path at a Gateway call that stalls
+    beyond `UPSTREAM_TIMEOUT_MS`, and record: the status and elapsed time for a stall before headers (expect 504 at about the
+    timeout), and what the FE sees for a body that stalls after headers (expect a network error). The unit test only
+    checks the 504 mapping in Node; it does not prove the workerd runtime's abort behaviour.
+
 ## Verification
 
 - `worker/src/dev-edge.test.ts`: routing and namespace casing, raw path guard, Origin rewrite,
@@ -160,6 +166,8 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   `RequestRateLimiter`, and `OAuthRateLimitFailureClosedFilter` answers 503 when Redis is unavailable. `/api/v1/auth/**`
   has no limiter. In platform-infra `c48c097`, `enable_valkey` defaults to `false`
   (`environments/dev/shared/variables.tf`), and no DEV tfvars example sets it. Live DEV state was not checked.
+- The 504 test uses a real `AbortSignal.timeout(50)` and fails at its 2 s limit when the signal wiring is removed
+  (mutation-checked). It needs a ref'd timer in the stub to run under vitest; see the comment in the test.
 - `e2e-same-origin/same-origin-dev.spec.ts`: a production build with base `/`. Requests go
   through the same Worker handler via route interception, with a stateful mock Gateway. It covers
   signup, password login, reload with refresh, customer and event save, reload, logout,
@@ -179,26 +187,47 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 ## Cutover and rollback
 
-Order matters. The Worker code and the deploy command change together, so the protected variables must exist first.
+Before cutover, record two values in the change record: the current deploy command in use, and the active
+Worker version ID (from `wrangler versions list` or the Cloudflare dashboard). Rollback depends on the version ID.
 
+Facts about the base commit `eefc024`: its `package.json` has no deploy script, so `deploy:dev` does not exist there.
+Its `build` script is the full SSR and prerender build (`pnpm run build`), and the deploy command (`npx wrangler deploy`)
+was configured in Cloudflare Builds outside the repository. Its `wrangler.jsonc` sets `workers_dev: false` and
+`preview_urls: true`. Confirm the Builds command in the dashboard before cutover and record it.
+
+Cutover order:
 1. Confirm the VPC Service and private Gateway path (above).
 2. Create the Cloudflare rate-limit namespace and set `AUTH_RATE_LIMIT_NAMESPACE_ID` as a protected Cloudflare Builds
-   variable. Set `DEV_GATEWAY_SERVICE_ID` (already required).
+   variable. The namespace ID is not treated as a secret: it is not a credential. The deploy script still keeps it out
+   of logs as a precaution. Set `DEV_GATEWAY_SERVICE_ID` (already required).
 3. Switch the build and deploy commands to `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` and `pnpm deploy:dev`
-   on the dev branch. Record the deploy command in use before the switch so rollback can restore it.
-4. Merge. Verify checklist items 1 to 11.
+   on the dev branch. Record the deploy command in use before the switch.
+4. Merge. Verify checklist items 1 to 12.
 
-Rollback:
-- Revert the merge commit. Restore the build and deploy commands recorded in step 3. The reverted deploy path
-  does not need `AUTH_RATE_LIMIT_NAMESPACE_ID`.
-- Only if the custom-domain entrypoint was switched on: disable `workers_dev` by hand in the Cloudflare dashboard, because the revert does not change it. While the entrypoint is workers.dev, there is nothing to disable.
-- Removing the namespace and variables is optional after rollback. Leaving them is harmless.
+Rollback, in this order:
+1. Immediate recovery: in the Cloudflare dashboard, roll the Worker `carelog-fe-dev` back to the recorded previous
+   version ID. This restores the previous Worker code without waiting for a repository change.
+2. Restore the previous build and deploy commands: `pnpm run build` (the base `build` script) and the Builds deploy
+   command recorded before cutover (`npx wrangler deploy` on the base).
+   The reverted deploy path does not need `AUTH_RATE_LIMIT_NAMESPACE_ID` or `DEV_GATEWAY_SERVICE_ID`.
+3. `git revert` the merge commit so the repository matches the restored deploy path.
+
+Effect of rollback: reverting to the `eefc024` configuration sets `workers_dev: false`, so the workers.dev entrypoint
+disappears. Re-enabling it is a deliberate step, not an automatic consequence of the revert.
+The rate-limit namespace and variables can stay after rollback; they are harmless.
 
 ## Open items
 
-- Confirm the Spring env-binding name for the allowlist and the trusted-hop count against the deployed chain (deploy checklist 2 and 3).
-- Confirm the Gateway's public DEV hostname is the one the Worker should use for `GATEWAY_ORIGIN`.
+- Confirm the Spring env-binding name for the Gateway registration allowlist and the trusted-hop count against the
+  deployed chain (deploy checklist 2 and 3).
+- Confirm the VPC Service routes `GATEWAY_ORIGIN` (`http://127.0.0.1:8080` as committed) to the private Gateway listener.
 - Tune the binding limit (20 per 60 s per path) after DEV traffic is observed. The starting values are not measured.
-- Resolved: the DEV entrypoint stays `workers.dev` (`workers_dev: true`), which is the config in force. The earlier
-  "workers_dev disabled" wording described a future custom-domain entrypoint. Checklist 8 and the rollback step apply only at that switch.
-- The live path has not been exercised: no Worker deploy, no DEV Gateway call, no CI run on this branch.
+- Resolved: the DEV entrypoint stays `workers.dev` (`workers_dev: true`), the config in force. The earlier
+  "workers_dev disabled" wording described a future custom-domain entrypoint. Checklist 8 and the rollback effect apply
+  only at that switch.
+- F4: `wrangler` is not pinned through the lockfile. This PR changes no dependencies. Follow-up.
+- F5: `GATEWAY_ORIGIN` and the Host header through the VPC path. Measure live (checklist 12 and checklist 5).
+- F6: the refresh token in `sessionStorage` (ADR 0001) is accepted for DEV. It is a production gate.
+- R5 to R7 and R9: follow-ups from the review. They are not reproduced in this ADR.
+- The live path has not been exercised: no Worker deploy and no live DEV Gateway call. Hosted CI runs the unit tests
+  and the same-origin Playwright spec on this branch.
