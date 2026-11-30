@@ -2,7 +2,7 @@ name: Carelog FE verification
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: carelog-fe-${{ github.event.pull_request.number || github.ref }}
@@ -58,6 +59,8 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22.23.1'
+          registry-url: https://npm.pkg.github.com
+          scope: '@ranikun-labs'
 
       - name: Select pinned pnpm and cache path
         id: pnpm
@@ -75,8 +78,20 @@ jobs:
 
       - name: Install frozen dependencies
         id: install
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
-        run: pnpm install --frozen-lockfile 2>&1 | tee .artifacts/ci/install.log
+        run: |
+          set +e
+          pnpm install --frozen-lockfile 2>&1 | tee .artifacts/ci/install.log
+          install_status=${PIPESTATUS[0]}
+          set -e
+          if grep -Fq -f <(printf '%s\n' "${NODE_AUTH_TOKEN:?}") .artifacts/ci/install.log; then
+            rm -f .artifacts/ci/install.log
+            echo '::error::Installation log contained the credential and was removed.'
+            exit 1
+          fi
+          exit "$install_status"
 
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

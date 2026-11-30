@@ -1,5 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { cn as sharedCn } from '@ranikun-labs/react-ui';
+import { buttonVariants } from '@/components/ui/button';
+import { cn as localCn } from '@/lib/utils';
 
 import {
   CUSTOMER_FIXTURE_RECORDS,
@@ -23,6 +26,16 @@ function renderPage() {
 }
 
 describe('CustomersPage', () => {
+  it('retains existing CTA classes when using the shared cn', () => {
+    const variants = [
+      [buttonVariants({ variant: 'strong', size: 'sm' }), 'shrink-0'],
+      [buttonVariants({ variant: 'strong', size: 'lg' }), 'mt-2'],
+    ];
+    for (const classes of variants) {
+      expect(sharedCn(...classes)).toBe(localCn(...classes));
+    }
+  });
+
   it('promotes the non-empty create entrypoint to the primary CTA', () => {
     renderPage();
 

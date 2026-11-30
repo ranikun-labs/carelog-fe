@@ -12,7 +12,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { buildAppCustomerCreatePath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
-import { cn } from '@/lib/utils';
+import { cn } from '@ranikun-labs/react-ui';
 import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 

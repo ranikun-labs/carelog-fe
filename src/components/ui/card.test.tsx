@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { cn as localCn } from '@/lib/utils';
 
 import {
   Card,
@@ -32,6 +33,11 @@ describe('Card', () => {
     expect(screen.getByText('설명')).toBeInTheDocument();
     expect(screen.getByText('본문')).toBeInTheDocument();
     expect(screen.getByText('푸터')).toBeInTheDocument();
+  });
+
+  it('keeps the existing feature-page padding classes', () => {
+    render(<CardContent className="p-6 sm:p-8" data-testid="content" />);
+    expect(screen.getByTestId('content').className).toBe(localCn('p-5 pt-0', 'p-6 sm:p-8'));
   });
 
   it('renders an inset variant with the inset radius', () => {
