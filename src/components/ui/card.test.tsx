@@ -46,4 +46,56 @@ describe('Card', () => {
     expect(card.className).toContain('rounded-inset');
     expect(card.className).toContain('bg-inset');
   });
+
+  // 계약 고정: 이전 로컬 Card(d8ecbd0c)의 data-slot과 기본 클래스.
+  it('locks the data-slot contract for every part', () => {
+    render(
+      <Card data-testid="card">
+        <CardHeader data-testid="header">
+          <CardTitle data-testid="title">제목</CardTitle>
+          <CardDescription data-testid="description">설명</CardDescription>
+        </CardHeader>
+        <CardContent data-testid="content">본문</CardContent>
+        <CardFooter data-testid="footer">푸터</CardFooter>
+      </Card>,
+    );
+
+    expect(screen.getByTestId('card')).toHaveAttribute('data-slot', 'card');
+    expect(screen.getByTestId('header')).toHaveAttribute('data-slot', 'card-header');
+    expect(screen.getByTestId('title')).toHaveAttribute('data-slot', 'card-title');
+    expect(screen.getByTestId('description')).toHaveAttribute('data-slot', 'card-description');
+    expect(screen.getByTestId('content')).toHaveAttribute('data-slot', 'card-content');
+    expect(screen.getByTestId('footer')).toHaveAttribute('data-slot', 'card-footer');
+  });
+
+  it('keeps the default surface classes of the previous Card', () => {
+    render(<Card data-testid="card" />);
+    const card = screen.getByTestId('card');
+    expect(card).toHaveClass('bg-card', 'text-card-foreground', 'rounded-card');
+    expect(card).not.toHaveClass('bg-inset', 'rounded-inset');
+  });
+
+  it('keeps the previous inset surface classes, including text-card-foreground', () => {
+    render(<Card inset data-testid="inset" />);
+    const card = screen.getByTestId('inset');
+    expect(card).toHaveClass('bg-inset', 'text-card-foreground', 'rounded-inset');
+    expect(card).not.toHaveClass('bg-card', 'rounded-card');
+  });
+
+  it('keeps the previous header, title, description, content and footer classes', () => {
+    render(
+      <Card>
+        <CardHeader data-testid="header" />
+        <CardTitle data-testid="title" />
+        <CardDescription data-testid="description" />
+        <CardContent data-testid="content" />
+        <CardFooter data-testid="footer" />
+      </Card>,
+    );
+    expect(screen.getByTestId('header')).toHaveClass('flex', 'flex-col', 'gap-1.5', 'p-5');
+    expect(screen.getByTestId('title')).toHaveClass('type-content-title');
+    expect(screen.getByTestId('description')).toHaveClass('type-supporting', 'text-text-secondary');
+    expect(screen.getByTestId('content')).toHaveClass('p-5', 'pt-0');
+    expect(screen.getByTestId('footer')).toHaveClass('flex', 'items-center', 'p-5', 'pt-0');
+  });
 });
