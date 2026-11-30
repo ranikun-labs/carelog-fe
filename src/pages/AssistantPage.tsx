@@ -1,3 +1,4 @@
+import { CarelogHttpError } from '@/integrations/carelog/errors';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useOptionalAssistantAdapter } from '@/assistant/AssistantAdapterContext';
@@ -64,11 +65,25 @@ export function AssistantPage() {
     });
   }
 
-  function saveEventMemo(memo: string) {
+  function saveEventMemo(memo: string, expectedRevision: number | undefined) {
+    if (
+      import.meta.env.DEV &&
+      import.meta.env.MODE === 'test' &&
+      import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled'
+    ) {
+      return fetch('/synthetic/save', { method: 'POST', body: memo }).then((response) => {
+        if (response.status === 409) throw new CarelogHttpError(409);
+        if (!response.ok) throw new Error('Synthetic save rejected');
+        return response.text();
+      });
+    }
     if (!eventStore || !currentContext.event) return undefined;
     const currentEvent = eventStore.events.find((event) => event.id === currentContext.event?.id);
     if (!currentEvent) return undefined;
-    return eventStore.editEvent(currentEvent.id, { note: memo });
+    return eventStore.editEvent(currentEvent.id, {
+      note: memo,
+      expectedRevision,
+    });
   }
 
   return (
@@ -79,6 +94,21 @@ export function AssistantPage() {
       onBack={goBack}
       onSaveCustomerMemo={
         currentNavigation.context.kind === 'customer' ? saveCustomerMemo : undefined
+      }
+      onReloadEvent={
+        !(
+          import.meta.env.DEV &&
+          import.meta.env.MODE === 'test' &&
+          import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled'
+        ) &&
+        eventStore &&
+        currentContext.event
+          ? () =>
+              eventStore.loadEvent(currentContext.event!.id, {
+                onlyIfStatus: currentContext.event!.status,
+                requireCurrent: true,
+              })
+          : undefined
       }
       onSaveEventMemo={currentNavigation.context.kind === 'customer' ? undefined : saveEventMemo}
     />

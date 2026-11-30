@@ -21,6 +21,7 @@ export interface CustomerEventResponseWire {
   occurredAt?: unknown;
   descriptor?: unknown;
   note?: unknown;
+  revision?: unknown;
 }
 
 export type CustomerEventCreateInput =
@@ -40,6 +41,7 @@ export type CustomerEventCreateInput =
     };
 
 export type CustomerEventPatchBody = {
+  expectedRevision?: number;
   descriptor?: string | null;
   note?: string | null;
   scheduledAt?: string;
@@ -86,12 +88,19 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
   const occurredAt = mapOptionalTimestamp(candidate.occurredAt, 'occurredAt');
   const descriptor = mapOptionalText(candidate.descriptor, 'descriptor');
   const note = mapOptionalText(candidate.note, 'note');
+  const revision = candidate.revision;
+  if (
+    revision !== undefined &&
+    (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0)
+  )
+    throw new CarelogProtocolError('Invalid event revision.', revision);
 
   if (status === 'PLANNED') {
     if (!scheduledAt || occurredAt !== undefined) throw invalidEventInvariant();
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       scheduledAt,
       ...(descriptor === undefined ? {} : { descriptor }),
@@ -103,6 +112,7 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       occurredAt,
       ...(scheduledAt === undefined ? {} : { scheduledAt }),
@@ -115,6 +125,7 @@ export function mapCustomerEventResponse(value: unknown): CustomerEvent {
     return {
       id,
       customerId,
+      ...(revision === undefined ? {} : { revision }),
       status,
       scheduledAt,
       ...(descriptor === undefined ? {} : { descriptor }),
@@ -169,7 +180,15 @@ export function toCustomerEventPatchBody(
     const occurredAt = normalizeRequiredTimestamp(changes.occurredAt, 'occurredAt');
     if (!hasSameInstant(occurredAt, current.occurredAt)) body.occurredAt = occurredAt;
   }
+  body.expectedRevision = requireExpectedRevision(changes.expectedRevision);
   return body;
+}
+
+export function requireExpectedRevision(revision: number | undefined): number {
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new CarelogProtocolError('A valid captured event revision is required.');
+  }
+  return revision;
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {

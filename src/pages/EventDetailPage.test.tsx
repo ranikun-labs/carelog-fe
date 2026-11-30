@@ -23,6 +23,7 @@ const plannedEvent: CustomerEvent = {
   scheduledAt: '2026-08-11T09:00:00+00:00',
   descriptor: '예정 상담',
   note: '기존 메모',
+  revision: 4,
 };
 
 function ScheduleProbe() {
@@ -105,6 +106,7 @@ describe('EventDetailPage with an injected event port', () => {
     expect(port.edit).toHaveBeenCalledWith(plannedEvent, {
       descriptor: '변경 상담',
       note: '새 메모',
+      expectedRevision: 4,
       scheduledAt: toCanonicalTimestamp('2026-08-15T11:30'),
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"PLANNED"');
@@ -130,9 +132,8 @@ describe('EventDetailPage with an injected event port', () => {
       expect(screen.getByRole('heading', { name: '일정 테스트 화면' })).toBeVisible(),
     );
     expect(port.edit).toHaveBeenCalledWith(occurredEvent, {
-      descriptor: '예정 상담',
-      note: '기존 메모',
       occurredAt: toCanonicalTimestamp('2026-08-11T09:25'),
+      expectedRevision: 4,
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
@@ -154,6 +155,7 @@ describe('EventDetailPage with an injected event port', () => {
     expect(port.occur).toHaveBeenCalledWith(
       plannedEvent.id,
       toCanonicalTimestamp('2026-08-11T09:45'),
+      4,
     );
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
@@ -170,11 +172,37 @@ describe('EventDetailPage with an injected event port', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: '일정 테스트 화면' })).toBeVisible(),
     );
-    expect(port.cancel).toHaveBeenCalledWith(plannedEvent.id);
+    expect(port.cancel).toHaveBeenCalledWith(plannedEvent.id, 4);
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"CANCELLED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
       '"scheduledAt":"2026-08-11T09:00:00+00:00"',
     );
     expect(screen.getByTestId('event-result')).not.toHaveTextContent('"occurredAt"');
   });
+});
+
+it('discards the previous event confirmation when the selected event changes', () => {
+  const other: CustomerEvent = { ...plannedEvent, id: 'event-2', revision: plannedEvent.revision };
+  const occur = vi.fn();
+  const view = (id: string) => (
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <CustomerStoreProvider initialCustomers={[customer]}>
+          <EventDetailPage
+            eventId={id}
+            events={[plannedEvent, other]}
+            customers={[{ id: customer.id, displayName: customer.displayName }]}
+            now={now}
+            onOccurEvent={occur}
+          />
+        </CustomerStoreProvider>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+  const { container, rerender } = render(view(plannedEvent.id));
+  fireEvent.click(container.querySelector('[data-event-action="occur"]')!);
+  expect(container.querySelector('[data-event-occurrence-confirm]')).not.toBeNull();
+  rerender(view(other.id));
+  expect(container.querySelector('[data-event-occurrence-confirm]')).toBeNull();
+  expect(occur).not.toHaveBeenCalled();
 });

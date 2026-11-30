@@ -69,11 +69,18 @@ export interface EventStoreValue {
   getCustomerSnapshot: (customerId: string) => CustomerEventSnapshot | undefined;
   loadSchedule: (range: CarelogTimeRange) => Promise<void>;
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
-  loadEvent: (eventId: string) => Promise<CustomerEvent>;
+  loadEvent: (
+    eventId: string,
+    options?: { onlyIfStatus?: CustomerEvent['status']; requireCurrent?: boolean },
+  ) => Promise<CustomerEvent>;
   createEvent: (input: EventCreationInput) => Promise<CustomerEvent>;
   editEvent: (eventId: string, changes: CustomerEventEdit) => Promise<CustomerEvent>;
-  cancelEvent: (eventId: string) => Promise<CustomerEvent>;
-  occurEvent: (eventId: string, occurredAt?: string) => Promise<CustomerEvent>;
+  cancelEvent: (eventId: string, expectedRevision?: number) => Promise<CustomerEvent>;
+  occurEvent: (
+    eventId: string,
+    occurredAt?: string,
+    expectedRevision?: number,
+  ) => Promise<CustomerEvent>;
   clearHighlight: (eventId?: string) => void;
   clearError: () => void;
 }
@@ -278,7 +285,10 @@ export function EventStoreProvider({
   );
 
   const loadEvent = useCallback(
-    async (eventId: string) => {
+    async (
+      eventId: string,
+      options?: { onlyIfStatus?: CustomerEvent['status']; requireCurrent?: boolean },
+    ) => {
       requireSessionOwner();
       const readGeneration = ++eventReadGenerationRef.current;
       const mutationEpoch = mutationEpochRef.current;
@@ -290,9 +300,11 @@ export function EventStoreProvider({
           readGeneration !== eventReadGenerationRef.current ||
           mutationEpoch !== mutationEpochRef.current
         ) {
+          if (options?.requireCurrent) throw new Error('Event refresh was superseded.');
           return event;
         }
-        dispatch({ type: 'upsert', event });
+        if (!options?.onlyIfStatus || event.status === options.onlyIfStatus)
+          dispatch({ type: 'upsert', event });
         return event;
       } catch (nextError) {
         if (
@@ -388,18 +400,21 @@ export function EventStoreProvider({
   );
 
   const cancelEvent = useCallback(
-    (eventId: string) => runMutation(() => port.cancel(eventId)),
+    (eventId: string, expectedRevision?: number) =>
+      runMutation(() => port.cancel(eventId, expectedRevision)),
     [port, runMutation],
   );
 
   const occurEvent = useCallback(
-    (eventId: string, occurredAt?: string) => {
+    (eventId: string, occurredAt?: string, expectedRevision?: number) => {
       requireSessionOwner();
       const current = getEvent(eventId);
       if (!current || current.status !== 'PLANNED') {
         return Promise.reject(new Error(`Event cannot be recorded: ${eventId}`));
       }
-      return runMutation(() => port.occur(eventId, occurredAt ?? current.scheduledAt));
+      return runMutation(() =>
+        port.occur(eventId, occurredAt ?? current.scheduledAt, expectedRevision),
+      );
     },
     [getEvent, port, requireSessionOwner, runMutation],
   );

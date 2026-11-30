@@ -10,6 +10,7 @@
   "packageManager": "pnpm@11.15.1",
   "scripts": {
     "dev": "vite",
+    "deploy:dev": "node scripts/deploy-dev-worker.mjs",
     "build:client": "tsc -b && vite build",
     "build:e2e": "tsc -b && vite build --mode test --outDir dist-e2e",
     "build:ssr": "vite build --ssr src/entry-server.tsx --outDir dist-ssr",
@@ -27,7 +28,8 @@
     "verify:leakage": "node scripts/verify-leakage.mjs",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:leakage",
     "verify:full": "node scripts/verify-full.mjs",
-    "cap:sync": "pnpm build && cap sync"
+    "cap:sync": "pnpm build && cap sync",
+    "test:e2e:same-origin": "playwright test -c playwright.same-origin.config.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.2",

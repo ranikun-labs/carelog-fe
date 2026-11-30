@@ -35,10 +35,14 @@ export interface EventDetailPageProps {
     eventId: string,
     changes: CustomerEventEdit,
   ) => CustomerEvent | undefined | Promise<CustomerEvent>;
-  onCancelEvent?: (eventId: string) => CustomerEvent | undefined | Promise<CustomerEvent>;
+  onCancelEvent?: (
+    eventId: string,
+    expectedRevision?: number,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent>;
   onOccurEvent?: (
     eventId: string,
     occurredAt: string,
+    expectedRevision?: number,
   ) => CustomerEvent | undefined | Promise<CustomerEvent>;
 }
 
@@ -152,29 +156,51 @@ export function EventDetailPage({
     });
   }
 
-  async function handleEdit(values: EventFormSubmitValues): Promise<CustomerEvent | undefined> {
+  async function handleEdit(
+    values: EventFormSubmitValues,
+    snapshot: CustomerEvent,
+  ): Promise<CustomerEvent | undefined> {
     if (!editEvent) return undefined;
+    if (snapshot.id !== currentEvent.id) throw new Error('Event changed.');
     const changes: CustomerEventEdit = {
-      descriptor: values.descriptor,
-      note: values.note,
-      ...(values.scheduledAt ? { scheduledAt: values.scheduledAt } : {}),
-      ...(values.occurredAt ? { occurredAt: values.occurredAt } : {}),
+      expectedRevision: snapshot.revision,
+      ...(values.descriptor.trim() !== (snapshot.descriptor ?? '').trim()
+        ? { descriptor: values.descriptor }
+        : {}),
+      ...(values.note.trim() !== (snapshot.note ?? '').trim() ? { note: values.note } : {}),
+      ...(values.scheduledAt &&
+      (snapshot.status !== 'PLANNED' || values.scheduledAt !== snapshot.scheduledAt)
+        ? { scheduledAt: values.scheduledAt }
+        : {}),
+      ...(values.occurredAt &&
+      (snapshot.status !== 'OCCURRED' || values.occurredAt !== snapshot.occurredAt)
+        ? { occurredAt: values.occurredAt }
+        : {}),
     };
     const updatedEvent = await editEvent(currentEvent.id, changes);
     if (updatedEvent) returnToAgenda(updatedEvent);
     return updatedEvent;
   }
 
-  async function handleCancel(): Promise<CustomerEvent | undefined> {
+  async function handleCancel(
+    expectedRevision: number | undefined,
+    snapshotId: string,
+  ): Promise<CustomerEvent | undefined> {
     if (!cancelEvent) return undefined;
-    const updatedEvent = await cancelEvent(currentEvent.id);
+    if (snapshotId !== currentEvent.id) throw new Error('Event changed.');
+    const updatedEvent = await cancelEvent(currentEvent.id, expectedRevision);
     if (updatedEvent) returnToAgenda(updatedEvent);
     return updatedEvent;
   }
 
-  async function handleOccur(occurredAt: string): Promise<CustomerEvent | undefined> {
+  async function handleOccur(
+    occurredAt: string,
+    expectedRevision: number | undefined,
+    snapshotId: string,
+  ): Promise<CustomerEvent | undefined> {
     if (!occurEvent) return undefined;
-    const updatedEvent = await occurEvent(currentEvent.id, occurredAt);
+    if (snapshotId !== currentEvent.id) throw new Error('Event changed.');
+    const updatedEvent = await occurEvent(currentEvent.id, occurredAt, expectedRevision);
     if (updatedEvent) returnToAgenda(updatedEvent);
     return updatedEvent;
   }
@@ -232,6 +258,7 @@ export function EventDetailPage({
       >
         <AdaptiveSurfaceContent policy="readable">
           <EventDetail
+            key={currentEvent.id}
             event={currentEvent}
             customerName={currentCustomer.displayName}
             customerPath={buildAppCustomerDetailPath(currentCustomer.id)}
@@ -243,7 +270,19 @@ export function EventDetailPage({
                 ? () => adaptiveHost.openCustomerFromEvent(currentCustomer.id)
                 : undefined
             }
-            onEdit={editEvent && currentEvent.status !== 'CANCELLED' ? handleEdit : undefined}
+            onReloadConflict={
+              loadEvent
+                ? () =>
+                    loadEvent(currentEvent.id, {
+                      onlyIfStatus: currentEvent.status,
+                      requireCurrent: true,
+                    })
+                : undefined
+            }
+            onReloadAction={
+              loadEvent ? () => loadEvent(currentEvent.id, { requireCurrent: true }) : undefined
+            }
+            onEdit={editEvent ? handleEdit : undefined}
             onCancelEvent={
               cancelEvent && currentEvent.status === 'PLANNED' ? handleCancel : undefined
             }

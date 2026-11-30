@@ -38,6 +38,21 @@ async function startApplication() {
     authPort = getProductionCarelogAuthRuntime().authPort;
   }
 
+  if (
+    import.meta.env.DEV &&
+    import.meta.env.MODE === 'test' &&
+    import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled'
+  ) {
+    assistantAdapter = {
+      request: async ({ context }) => {
+        if (context.kind !== 'planned-event') throw new Error('Unsupported synthetic context');
+        const response = await fetch('/synthetic/prepare', { method: 'POST' });
+        if (!response.ok) throw new Error('Synthetic preparation unavailable');
+        return { summary: await response.text(), nextSteps: [] };
+      },
+    };
+  }
+
   const initialization: AppInitialization | undefined = testInitialization
     ? {
         initialCustomers: testInitialization.initialCustomers,

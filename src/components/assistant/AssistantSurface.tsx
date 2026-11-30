@@ -7,6 +7,8 @@ import { AdaptiveSurface, AdaptiveSurfaceContent } from '@/components/layout/ada
 import { formatAgendaDateTime } from '@/components/schedule/agendaModel';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/I18nContext';
+import { getCarelogHttpStatus } from '@/integrations/carelog/errors';
+import type { CustomerEvent } from '@/domain/customerEvent';
 import { useOptionalCustomerFormDraft } from '@/state/CustomerFormDraftContext';
 
 interface AssistantSurfaceProps {
@@ -14,7 +16,8 @@ interface AssistantSurfaceProps {
   adapter: AssistantAdapter | null;
   onBack: () => void;
   onSaveCustomerMemo?: (memo: string) => unknown;
-  onSaveEventMemo?: (memo: string) => unknown;
+  onSaveEventMemo?: (memo: string, expectedRevision: number | undefined) => unknown;
+  onReloadEvent?: () => Promise<CustomerEvent>;
 }
 
 type RequestState = 'initial' | 'loading' | 'result' | 'error';
@@ -35,6 +38,7 @@ export function AssistantSurface({
   onBack,
   onSaveCustomerMemo,
   onSaveEventMemo,
+  onReloadEvent,
 }: AssistantSurfaceProps) {
   const { locale, t } = useTranslation();
   const draftStore = useOptionalCustomerFormDraft();
@@ -50,10 +54,15 @@ export function AssistantSurface({
   const [requestState, setRequestState] = useState<RequestState>('initial');
   const [result, setResult] = useState<AssistantResult | null>(null);
   const [memoDraft, setMemoDraft] = useState('');
+  const [memoConflict, setMemoConflict] = useState(false);
+  const [latestEvent, setLatestEvent] = useState<CustomerEvent | null>(null);
+  const [reloadingEvent, setReloadingEvent] = useState(false);
+  const [memoRevision, setMemoRevision] = useState<number | undefined>();
   const [isMemoEditing, setIsMemoEditing] = useState(false);
   const [hasSavedMemo, setHasSavedMemo] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [isMemoSaving, setIsMemoSaving] = useState(false);
+  const memoGenerationRef = useRef(0);
   const requestLockRef = useRef(false);
   const lastRequestRef = useRef<LastRequest | null>(null);
   const confirmationRef = useRef<HTMLParagraphElement>(null);
@@ -69,6 +78,8 @@ export function AssistantSurface({
 
   function requestAssistant(nextRequest: LastRequest) {
     if (!adapter || requestLockRef.current || !nextRequest.question.trim()) return;
+    memoGenerationRef.current += 1;
+    setReloadingEvent(false);
     requestLockRef.current = true;
     lastRequestRef.current = nextRequest;
     setRequestState('loading');
@@ -114,20 +125,59 @@ export function AssistantSurface({
 
   function beginMemoEdit() {
     if (!result || hasSavedMemo) return;
+    memoGenerationRef.current += 1;
+    setReloadingEvent(false);
     const existingMemo =
       context.navigation.context.kind === 'customer'
         ? context.customer.customerMemo
         : context.event?.note;
-    setMemoDraft(existingMemo?.trim() ? `${existingMemo.trim()}\n\n${resultText}` : resultText);
+    setMemoRevision(
+      context.navigation.context.kind === 'customer' ? undefined : context.event?.revision,
+    );
+    const synthetic =
+      import.meta.env.DEV &&
+      import.meta.env.MODE === 'test' &&
+      import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled';
+    setMemoDraft(
+      synthetic
+        ? resultText
+        : existingMemo?.trim()
+          ? `${existingMemo.trim()}\n\n${resultText}`
+          : resultText,
+    );
     setSaveFailed(false);
+    setMemoConflict(false);
+    setLatestEvent(null);
     setIsMemoSaving(false);
     setSavedMessage(null);
     setIsMemoEditing(true);
   }
 
+  async function reloadEvent() {
+    if (!onReloadEvent || reloadingEvent) return;
+    const generation = memoGenerationRef.current;
+    setReloadingEvent(true);
+    try {
+      const latest = await onReloadEvent();
+      if (generation !== memoGenerationRef.current) return;
+      if (
+        latest.id !== context.event?.id ||
+        latest.status !== context.event.status ||
+        latest.revision === undefined
+      )
+        throw new Error('Event cannot be safely rebased');
+      setLatestEvent(latest);
+    } catch {
+      if (generation === memoGenerationRef.current) setLatestEvent(null);
+    } finally {
+      if (generation === memoGenerationRef.current) setReloadingEvent(false);
+    }
+  }
+
   async function saveMemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isMemoSaving) return;
+    if (isMemoSaving || memoConflict) return;
+    const generation = memoGenerationRef.current;
     const normalizedMemo = memoDraft.trim();
     setSaveFailed(false);
     setSavedMessage(null);
@@ -136,7 +186,7 @@ export function AssistantSurface({
       const saved =
         context.navigation.context.kind === 'customer'
           ? onSaveCustomerMemo?.(normalizedMemo)
-          : onSaveEventMemo?.(normalizedMemo);
+          : onSaveEventMemo?.(normalizedMemo, memoRevision);
       if (!saved) {
         setSaveFailed(true);
         return;
@@ -144,6 +194,7 @@ export function AssistantSurface({
 
       setIsMemoSaving(true);
       await Promise.resolve(saved);
+      if (generation !== memoGenerationRef.current) return;
       setIsMemoEditing(false);
       setHasSavedMemo(true);
       setSavedMessage(
@@ -151,10 +202,15 @@ export function AssistantSurface({
           ? t('assistant.savedCustomerMemo')
           : t('assistant.savedEventMemo'),
       );
-    } catch {
+    } catch (error) {
+      if (generation !== memoGenerationRef.current) return;
       setSaveFailed(true);
+      if (context.navigation.context.kind !== 'customer' && getCarelogHttpStatus(error) === 409) {
+        setMemoConflict(true);
+        void reloadEvent();
+      }
     } finally {
-      setIsMemoSaving(false);
+      if (generation === memoGenerationRef.current) setIsMemoSaving(false);
     }
   }
 
@@ -348,16 +404,71 @@ export function AssistantSurface({
                       {t('assistant.saveError')}
                     </p>
                   ) : null}
+                  {memoConflict ? (
+                    <div role="status">
+                      <p>
+                        {latestEvent
+                          ? t('eventForm.conflictReview')
+                          : !onReloadEvent
+                            ? t('eventForm.conflictUnavailable')
+                            : t('eventForm.conflictReload')}
+                      </p>
+                      {latestEvent ? (
+                        <>
+                          <p>
+                            {t('eventForm.latestNote')}: {latestEvent.note ?? '—'}
+                          </p>
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              setMemoRevision(latestEvent.revision);
+                              setLatestEvent(null);
+                              setMemoConflict(false);
+                              setSaveFailed(false);
+                            }}
+                          >
+                            {t('eventForm.reviewLatest')}
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          disabled={reloadingEvent || !onReloadEvent}
+                          onClick={() => void reloadEvent()}
+                        >
+                          {t('eventForm.retryReload')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
                   <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <Button
                       type="button"
                       variant="ghost"
                       data-assistant-memo-cancel
-                      onClick={() => setIsMemoEditing(false)}
+                      onClick={() => {
+                        memoGenerationRef.current += 1;
+                        if (
+                          memoConflict &&
+                          import.meta.env.DEV &&
+                          import.meta.env.MODE === 'test' &&
+                          import.meta.env.VITE_SYNTHETIC_PANEL === 'enabled'
+                        ) {
+                          setResult(null);
+                          setRequestState('initial');
+                        }
+                        setReloadingEvent(false);
+                        setIsMemoSaving(false);
+                        setIsMemoEditing(false);
+                      }}
                     >
                       {t('assistant.cancelMemo')}
                     </Button>
-                    <Button type="submit" data-assistant-memo-save disabled={isMemoSaving}>
+                    <Button
+                      type="submit"
+                      data-assistant-memo-save
+                      disabled={isMemoSaving || memoConflict}
+                    >
                       {t('assistant.saveMemo')}
                     </Button>
                   </div>

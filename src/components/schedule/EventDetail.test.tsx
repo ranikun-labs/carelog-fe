@@ -207,7 +207,11 @@ describe('EventDetail', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
 
-    expect(onOccurEvent).toHaveBeenCalledWith(toCanonicalTimestamp('2026-08-16T09:00'));
+    expect(onOccurEvent).toHaveBeenCalledWith(
+      toCanonicalTimestamp('2026-08-16T09:00'),
+      undefined,
+      'planned-transition',
+    );
   });
 
   it('renders an immediate occurred event with one actual time', () => {
@@ -423,7 +427,7 @@ describe.runIf(process.env.TZ === 'America/New_York')(
       fireEvent.click(screen.getByRole('button', { name: '기록 완료' }));
       fireEvent.click(screen.getByRole('button', { name: '확인' }));
       // 01:30-05:00(06:30Z)을 01:30-04:00으로 바꾸면 안 된다.
-      expect(onOccurEvent).toHaveBeenCalledWith('2026-11-01T06:30:00Z');
+      expect(onOccurEvent).toHaveBeenCalledWith('2026-11-01T06:30:00Z', undefined, 'dup-occur');
     });
   },
 );

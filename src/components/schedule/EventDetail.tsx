@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogHttpStatus } from '@/integrations/carelog/errors';
 import {
   EventForm,
   toDateTimeLocalValue,
@@ -30,10 +31,18 @@ interface EventDetailProps {
   onOpenAssistant?: () => void;
   onEdit?: (
     values: EventFormSubmitValues,
+    snapshot: CustomerEvent,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
-  onCancelEvent?: () => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
+  onReloadConflict?: () => Promise<CustomerEvent>;
+  onReloadAction?: () => Promise<CustomerEvent>;
+  onCancelEvent?: (
+    expectedRevision: number | undefined,
+    snapshotId: string,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onOccurEvent?: (
     occurredAt: string,
+    expectedRevision: number | undefined,
+    snapshotId: string,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   /** 고객 상세의 "기록 완료"로 들어왔을 때, 실제 시각 확인 패널을 열고 시작한다. */
   startWithOccurrenceConfirmation?: boolean;
@@ -48,11 +57,17 @@ export function EventDetail({
   onOpenAssistant,
   onEdit,
   onCancelEvent,
+  onReloadConflict,
+  onReloadAction,
   onOccurEvent,
   startWithOccurrenceConfirmation = false,
 }: EventDetailProps) {
   const { locale, t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
+  const [actionSnapshot, setActionSnapshot] = useState<CustomerEvent | null>(
+    startWithOccurrenceConfirmation ? event : null,
+  );
+  const [editSnapshot, setEditSnapshot] = useState<CustomerEvent | null>(null);
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelCloseRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +79,19 @@ export function EventDetail({
   const occurrenceTriggerRef = useRef<HTMLButtonElement>(null);
   const occurrenceInputRef = useRef<HTMLInputElement>(null);
   const [isActionPending, setIsActionPending] = useState(false);
+  const [actionConflict, setActionConflict] = useState(false);
+  const [actionNeedsRefresh, setActionNeedsRefresh] = useState(false);
+  const [actionRefreshing, setActionRefreshing] = useState(false);
+  const [refreshedActionEvent, setRefreshedActionEvent] = useState<CustomerEvent | null>(null);
+  const actionAwaitingUpdate =
+    refreshedActionEvent !== null &&
+    (refreshedActionEvent.id !== event.id ||
+      event.revision === undefined ||
+      refreshedActionEvent.revision === undefined ||
+      event.revision < refreshedActionEvent.revision ||
+      (event.revision === refreshedActionEvent.revision &&
+        event.status !== refreshedActionEvent.status));
+  const actionRefreshLock = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [occurrenceFieldError, setOccurrenceFieldError] = useState<string | null>(null);
   const [occurrenceTime, setOccurrenceTime] = useState(
@@ -87,15 +115,52 @@ export function EventDetail({
     if (isConfirmingCancel) cancelCloseRef.current?.focus();
   }, [isConfirmingCancel]);
 
+  async function refreshAction() {
+    if (!onReloadAction || actionRefreshLock.current) return;
+    actionRefreshLock.current = true;
+    setActionRefreshing(true);
+    try {
+      const refreshed = await onReloadAction();
+      if (
+        refreshed.id !== event.id ||
+        !Number.isSafeInteger(refreshed.revision) ||
+        refreshed.revision! < 0
+      )
+        throw new Error('Invalid event refresh');
+      setRefreshedActionEvent(refreshed);
+      setActionNeedsRefresh(false);
+    } catch {
+      setActionNeedsRefresh(true);
+    } finally {
+      actionRefreshLock.current = false;
+      setActionRefreshing(false);
+    }
+  }
+
   function openOccurrenceConfirmation() {
-    if (event.status !== 'PLANNED') return;
+    if (
+      actionNeedsRefresh ||
+      actionRefreshing ||
+      actionAwaitingUpdate ||
+      event.status !== 'PLANNED'
+    )
+      return;
     setIsConfirmingCancel(false);
+    setActionConflict(false);
+    setActionSnapshot(event);
     setOccurrenceTime(toDateTimeLocalValue(event.scheduledAt));
     setIsConfirmingOccurrence(true);
   }
 
   async function confirmOccurrence() {
-    if (!onOccurEvent || !occurrenceTime || isActionPending) return;
+    if (
+      !onOccurEvent ||
+      !occurrenceTime ||
+      isActionPending ||
+      actionSnapshot?.status !== 'PLANNED' ||
+      actionSnapshot.id !== event.id
+    )
+      return;
     // 이 기기 시간대에 없는 시각(DST 건너뛴 구간)은 저장하지 않는다. 입력은 유지하고 필드에 오류를 보인다.
     if (!parseExistingLocalDateTime(occurrenceTime)) {
       setOccurrenceFieldError(t('eventForm.timeNonexistent'));
@@ -107,24 +172,45 @@ export function EventDetail({
     setActionError(null);
     try {
       // 시각을 바꾸지 않았으면 원래 timestamp(DST 중복 오프셋 포함)를 그대로 보낸다.
-      const updatedEvent = await onOccurEvent(toStoredTimestamp(occurrenceTime, event.scheduledAt));
+      const updatedEvent = await onOccurEvent(
+        toStoredTimestamp(occurrenceTime, actionSnapshot.scheduledAt),
+        actionSnapshot.revision,
+        actionSnapshot.id,
+      );
       if (updatedEvent) setIsConfirmingOccurrence(false);
     } catch (error: unknown) {
       setActionError(t(getCarelogMessageKey(error)));
+      if (getCarelogHttpStatus(error) === 409) {
+        setActionConflict(true);
+        setActionNeedsRefresh(true);
+        void refreshAction();
+      }
     } finally {
       setIsActionPending(false);
     }
   }
 
   async function cancelEvent() {
-    if (!onCancelEvent || isActionPending || cancelLockRef.current) return;
+    if (
+      !onCancelEvent ||
+      isActionPending ||
+      cancelLockRef.current ||
+      !actionSnapshot ||
+      actionSnapshot.id !== event.id
+    )
+      return;
     cancelLockRef.current = true;
     setIsActionPending(true);
     setActionError(null);
     try {
-      await onCancelEvent();
+      await onCancelEvent(actionSnapshot.revision, actionSnapshot.id);
     } catch (error: unknown) {
       setActionError(t(getCarelogMessageKey(error)));
+      if (getCarelogHttpStatus(error) === 409) {
+        setActionConflict(true);
+        setActionNeedsRefresh(true);
+        void refreshAction();
+      }
     } finally {
       cancelLockRef.current = false;
       setIsActionPending(false);
@@ -228,7 +314,9 @@ export function EventDetail({
               size="sm"
               data-event-action="occur"
               onClick={openOccurrenceConfirmation}
-              disabled={isActionPending}
+              disabled={
+                isActionPending || actionNeedsRefresh || actionRefreshing || actionAwaitingUpdate
+              }
             >
               {t('eventDetail.markOccurred')}
             </Button>
@@ -255,13 +343,16 @@ export function EventDetail({
               {t('eventDetail.askAboutRecord')}
             </Button>
           ) : null}
-          {onEdit ? (
+          {onEdit && event.status !== 'CANCELLED' ? (
             <Button
               type="button"
               variant="text"
               size="sm"
               data-event-action="edit"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setEditSnapshot(event);
+                setIsEditing(true);
+              }}
               disabled={isActionPending}
             >
               {t('eventDetail.edit')}
@@ -277,15 +368,33 @@ export function EventDetail({
               aria-expanded={isConfirmingCancel}
               data-event-action="cancel"
               onClick={() => {
+                if (actionNeedsRefresh || actionRefreshing || actionAwaitingUpdate) return;
                 setIsConfirmingOccurrence(false);
                 setActionError(null);
+                setActionConflict(false);
+                setActionSnapshot(event);
                 setIsConfirmingCancel(true);
               }}
-              disabled={isActionPending}
+              disabled={
+                isActionPending || actionNeedsRefresh || actionRefreshing || actionAwaitingUpdate
+              }
             >
               {t('eventDetail.cancel')}
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {actionNeedsRefresh ? (
+        <div role="status">
+          <p>{t('eventForm.conflictReload')}</p>
+          <Button
+            type="button"
+            disabled={actionRefreshing || !onReloadAction}
+            onClick={() => void refreshAction()}
+          >
+            {t('eventForm.retryReload')}
+          </Button>
         </div>
       ) : null}
 
@@ -330,7 +439,7 @@ export function EventDetail({
               size="sm"
               data-event-cancel-confirm
               onClick={() => void cancelEvent()}
-              disabled={isActionPending}
+              disabled={isActionPending || actionConflict}
             >
               {t('eventDetail.cancelConfirmAction')}
             </Button>
@@ -392,7 +501,7 @@ export function EventDetail({
               size="sm"
               data-event-occurrence-confirm
               onClick={() => void confirmOccurrence()}
-              disabled={isActionPending}
+              disabled={isActionPending || actionConflict}
             >
               {t('eventDetail.confirmOccurrenceAction')}
             </Button>
@@ -400,16 +509,19 @@ export function EventDetail({
         </section>
       ) : null}
 
-      {isEditing && onEdit ? (
+      {isEditing && onEdit && editSnapshot ? (
         <EventForm
           mode="edit"
-          event={event}
+          event={editSnapshot}
           customerName={customerName}
           now={now}
           onSubmit={async (values) => {
-            await onEdit(values);
+            if (editSnapshot.id !== event.id) throw new Error('Event changed.');
+            await onEdit(values, editSnapshot);
             setIsEditing(false);
           }}
+          onReloadConflict={onReloadConflict}
+          onRebaseConflict={setEditSnapshot}
           onCancel={() => setIsEditing(false)}
         />
       ) : null}

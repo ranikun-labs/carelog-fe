@@ -3,6 +3,7 @@ export const CUSTOMER_EVENT_STATUSES = ['PLANNED', 'OCCURRED', 'CANCELLED'] as c
 export type CustomerEventStatus = (typeof CUSTOMER_EVENT_STATUSES)[number];
 
 interface CustomerEventBase {
+  revision?: number;
   id: string;
   customerId: string;
   descriptor?: string;
@@ -44,6 +45,7 @@ export interface CreateOccurredCustomerEventInput {
 }
 
 export type CustomerEventEdit = {
+  expectedRevision?: number;
   descriptor?: string | null;
   note?: string | null;
   scheduledAt?: string;
