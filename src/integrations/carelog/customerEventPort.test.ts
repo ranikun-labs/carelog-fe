@@ -16,6 +16,7 @@ const planned: CustomerEvent = {
   status: 'PLANNED',
   scheduledAt: '2026-08-20T10:00:00+09:00',
   descriptor: '상담',
+  revision: 4,
 };
 
 describe('Carelog CustomerEvent port', () => {
@@ -60,26 +61,29 @@ describe('Carelog CustomerEvent port', () => {
     const range = { from: '2026-08-17T00:00:00+09:00', to: '2026-08-24T00:00:00+09:00' };
 
     await port.list(createCustomerUpcomingQuery(customerId, range));
-    await port.edit(planned, { descriptor: '   ' });
-    await port.occur(eventId, '2026-08-20T10:30:00+09:00');
-    await port.cancel(eventId);
+    await port.edit(planned, { descriptor: '   ', expectedRevision: 4 });
+    await port.occur(eventId, '2026-08-20T10:30:00+09:00', 4);
+    await port.cancel(eventId, 4);
 
     expect(client.get).toHaveBeenCalledWith(
       expect.stringContaining('/api/v1/customer-events?limit=100&customerId='),
     );
     expect(client.patch).toHaveBeenCalledWith(`/api/v1/customer-events/${eventId}`, {
       descriptor: null,
+      expectedRevision: 4,
     });
     expect(client.post).toHaveBeenNthCalledWith(
       1,
       '/api/v1/customer-events/6ba7b811-9dad-11d1-80b4-00c04fd430c8/occur',
       {
         occurredAt: '2026-08-20T10:30:00+09:00',
+        expectedRevision: 4,
       },
     );
     expect(client.post).toHaveBeenNthCalledWith(
       2,
       '/api/v1/customer-events/6ba7b811-9dad-11d1-80b4-00c04fd430c8/cancel',
+      { expectedRevision: 4 },
     );
   });
 
@@ -105,21 +109,26 @@ describe('Carelog CustomerEvent port', () => {
     };
     const port = createCarelogCustomerEventPort(client);
 
-    await port.edit(planned, { scheduledAt: rescheduled.scheduledAt });
-    await port.edit(occurred, { occurredAt: editedOccurrence.occurredAt });
-    await port.occur(eventId, occurred.occurredAt);
-    await port.cancel(eventId);
+    await port.edit(planned, { scheduledAt: rescheduled.scheduledAt, expectedRevision: 4 });
+    await port.edit(occurred, { occurredAt: editedOccurrence.occurredAt, expectedRevision: 4 });
+    await port.occur(eventId, occurred.occurredAt, 4);
+    await port.cancel(eventId, 4);
 
     expect(client.patch).toHaveBeenNthCalledWith(1, `/api/v1/customer-events/${eventId}`, {
       scheduledAt: rescheduled.scheduledAt,
+      expectedRevision: 4,
     });
     expect(client.patch).toHaveBeenNthCalledWith(2, `/api/v1/customer-events/${eventId}`, {
       occurredAt: editedOccurrence.occurredAt,
+      expectedRevision: 4,
     });
     expect(client.post).toHaveBeenNthCalledWith(1, `/api/v1/customer-events/${eventId}/occur`, {
       occurredAt: occurred.occurredAt,
+      expectedRevision: 4,
     });
-    expect(client.post).toHaveBeenNthCalledWith(2, `/api/v1/customer-events/${eventId}/cancel`);
+    expect(client.post).toHaveBeenNthCalledWith(2, `/api/v1/customer-events/${eventId}/cancel`, {
+      expectedRevision: 4,
+    });
   });
 
   it('does not send a reschedule when a local-offset edit preserves the server instant', async () => {
@@ -156,4 +165,18 @@ describe('Carelog CustomerEvent port', () => {
     );
     expect(client.get).not.toHaveBeenCalled();
   });
+});
+
+it('fails closed without an exact safe revision for every aggregate mutation', async () => {
+  const client = { get: vi.fn(), post: vi.fn(), patch: vi.fn() };
+  const port = createCarelogCustomerEventPort(client);
+  for (const revision of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await expect(
+      port.edit(planned, { descriptor: 'changed', expectedRevision: revision }),
+    ).rejects.toThrow(/revision/);
+    await expect(port.occur(eventId, planned.scheduledAt, revision)).rejects.toThrow(/revision/);
+    await expect(port.cancel(eventId, revision)).rejects.toThrow(/revision/);
+  }
+  expect(client.patch).not.toHaveBeenCalled();
+  expect(client.post).not.toHaveBeenCalled();
 });

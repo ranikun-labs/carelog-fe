@@ -144,8 +144,15 @@ describe('Carelog wire mappers', () => {
       expectedRevision: 4,
     });
     expect(() => toCustomerEventPatchBody(event, { note: '새 메모' })).toThrow();
-    expect(toCustomerEventPatchBody(event, { descriptor: '새 제목', note: '기존 메모' })).toEqual({
+    expect(
+      toCustomerEventPatchBody(event, {
+        descriptor: '새 제목',
+        note: '기존 메모',
+        expectedRevision: 4,
+      }),
+    ).toEqual({
       descriptor: '새 제목',
+      expectedRevision: 4,
     });
   });
 
@@ -180,7 +187,8 @@ describe('Carelog wire mappers', () => {
     expect(
       toCustomerEventPatchBody(planned, {
         scheduledAt: '2026-08-20T10:00:00.000002+09:00',
+        expectedRevision: 4,
       }),
-    ).toEqual({ scheduledAt: '2026-08-20T10:00:00.000002+09:00' });
+    ).toEqual({ scheduledAt: '2026-08-20T10:00:00.000002+09:00', expectedRevision: 4 });
   });
 });

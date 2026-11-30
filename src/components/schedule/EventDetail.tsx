@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogHttpStatus } from '@/integrations/carelog/errors';
 import {
   EventForm,
   toDateTimeLocalValue,
@@ -33,9 +34,12 @@ interface EventDetailProps {
     snapshot: CustomerEvent,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onReloadConflict?: () => Promise<CustomerEvent>;
-  onCancelEvent?: () => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
+  onCancelEvent?: (
+    expectedRevision?: number,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   onOccurEvent?: (
     occurredAt: string,
+    expectedRevision?: number,
   ) => CustomerEvent | undefined | Promise<CustomerEvent | undefined>;
   /** 고객 상세의 "기록 완료"로 들어왔을 때, 실제 시각 확인 패널을 열고 시작한다. */
   startWithOccurrenceConfirmation?: boolean;
@@ -56,6 +60,9 @@ export function EventDetail({
 }: EventDetailProps) {
   const { locale, t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
+  const [actionSnapshot, setActionSnapshot] = useState<CustomerEvent | null>(
+    startWithOccurrenceConfirmation ? event : null,
+  );
   const [editSnapshot, setEditSnapshot] = useState<CustomerEvent | null>(null);
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +75,7 @@ export function EventDetail({
   const occurrenceTriggerRef = useRef<HTMLButtonElement>(null);
   const occurrenceInputRef = useRef<HTMLInputElement>(null);
   const [isActionPending, setIsActionPending] = useState(false);
+  const [actionConflict, setActionConflict] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [occurrenceFieldError, setOccurrenceFieldError] = useState<string | null>(null);
   const [occurrenceTime, setOccurrenceTime] = useState(
@@ -94,12 +102,15 @@ export function EventDetail({
   function openOccurrenceConfirmation() {
     if (event.status !== 'PLANNED') return;
     setIsConfirmingCancel(false);
+    setActionConflict(false);
+    setActionSnapshot(event);
     setOccurrenceTime(toDateTimeLocalValue(event.scheduledAt));
     setIsConfirmingOccurrence(true);
   }
 
   async function confirmOccurrence() {
-    if (!onOccurEvent || !occurrenceTime || isActionPending) return;
+    if (!onOccurEvent || !occurrenceTime || isActionPending || actionSnapshot?.status !== 'PLANNED')
+      return;
     // 이 기기 시간대에 없는 시각(DST 건너뛴 구간)은 저장하지 않는다. 입력은 유지하고 필드에 오류를 보인다.
     if (!parseExistingLocalDateTime(occurrenceTime)) {
       setOccurrenceFieldError(t('eventForm.timeNonexistent'));
@@ -111,10 +122,17 @@ export function EventDetail({
     setActionError(null);
     try {
       // 시각을 바꾸지 않았으면 원래 timestamp(DST 중복 오프셋 포함)를 그대로 보낸다.
-      const updatedEvent = await onOccurEvent(toStoredTimestamp(occurrenceTime, event.scheduledAt));
+      const updatedEvent = await onOccurEvent(
+        toStoredTimestamp(occurrenceTime, actionSnapshot.scheduledAt),
+        actionSnapshot.revision,
+      );
       if (updatedEvent) setIsConfirmingOccurrence(false);
     } catch (error: unknown) {
       setActionError(t(getCarelogMessageKey(error)));
+      if (getCarelogHttpStatus(error) === 409) {
+        setActionConflict(true);
+        void onReloadConflict?.().catch(() => undefined);
+      }
     } finally {
       setIsActionPending(false);
     }
@@ -126,9 +144,13 @@ export function EventDetail({
     setIsActionPending(true);
     setActionError(null);
     try {
-      await onCancelEvent();
+      await onCancelEvent(actionSnapshot?.revision);
     } catch (error: unknown) {
       setActionError(t(getCarelogMessageKey(error)));
+      if (getCarelogHttpStatus(error) === 409) {
+        setActionConflict(true);
+        void onReloadConflict?.().catch(() => undefined);
+      }
     } finally {
       cancelLockRef.current = false;
       setIsActionPending(false);
@@ -286,6 +308,8 @@ export function EventDetail({
               onClick={() => {
                 setIsConfirmingOccurrence(false);
                 setActionError(null);
+                setActionConflict(false);
+                setActionSnapshot(event);
                 setIsConfirmingCancel(true);
               }}
               disabled={isActionPending}
@@ -337,7 +361,7 @@ export function EventDetail({
               size="sm"
               data-event-cancel-confirm
               onClick={() => void cancelEvent()}
-              disabled={isActionPending}
+              disabled={isActionPending || actionConflict}
             >
               {t('eventDetail.cancelConfirmAction')}
             </Button>
@@ -399,7 +423,7 @@ export function EventDetail({
               size="sm"
               data-event-occurrence-confirm
               onClick={() => void confirmOccurrence()}
-              disabled={isActionPending}
+              disabled={isActionPending || actionConflict}
             >
               {t('eventDetail.confirmOccurrenceAction')}
             </Button>

@@ -172,14 +172,6 @@ export function toCustomerEventPatchBody(
   } else if (changes.note !== undefined && nextNote === undefined) {
     body.note = null;
   }
-  if ('note' in body) {
-    if (changes.expectedRevision === undefined)
-      throw new CarelogProtocolError(
-        'Note update requires the revision captured when editing began.',
-        changes,
-      );
-    body.expectedRevision = changes.expectedRevision;
-  }
   if (changes.scheduledAt !== undefined) {
     const scheduledAt = normalizeRequiredTimestamp(changes.scheduledAt, 'scheduledAt');
     if (!hasSameInstant(scheduledAt, current.scheduledAt)) body.scheduledAt = scheduledAt;
@@ -188,7 +180,15 @@ export function toCustomerEventPatchBody(
     const occurredAt = normalizeRequiredTimestamp(changes.occurredAt, 'occurredAt');
     if (!hasSameInstant(occurredAt, current.occurredAt)) body.occurredAt = occurredAt;
   }
+  body.expectedRevision = requireExpectedRevision(changes.expectedRevision);
   return body;
+}
+
+export function requireExpectedRevision(revision: number | undefined): number {
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new CarelogProtocolError('A valid captured event revision is required.');
+  }
+  return revision;
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {

@@ -35,10 +35,14 @@ export interface EventDetailPageProps {
     eventId: string,
     changes: CustomerEventEdit,
   ) => CustomerEvent | undefined | Promise<CustomerEvent>;
-  onCancelEvent?: (eventId: string) => CustomerEvent | undefined | Promise<CustomerEvent>;
+  onCancelEvent?: (
+    eventId: string,
+    expectedRevision?: number,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent>;
   onOccurEvent?: (
     eventId: string,
     occurredAt: string,
+    expectedRevision?: number,
   ) => CustomerEvent | undefined | Promise<CustomerEvent>;
 }
 
@@ -158,12 +162,11 @@ export function EventDetailPage({
   ): Promise<CustomerEvent | undefined> {
     if (!editEvent) return undefined;
     const changes: CustomerEventEdit = {
+      expectedRevision: snapshot.revision,
       ...(values.descriptor.trim() !== (snapshot.descriptor ?? '').trim()
         ? { descriptor: values.descriptor }
         : {}),
-      ...(values.note.trim() !== (snapshot.note ?? '').trim()
-        ? { note: values.note, expectedRevision: snapshot.revision }
-        : {}),
+      ...(values.note.trim() !== (snapshot.note ?? '').trim() ? { note: values.note } : {}),
       ...(values.scheduledAt &&
       (snapshot.status !== 'PLANNED' || values.scheduledAt !== snapshot.scheduledAt)
         ? { scheduledAt: values.scheduledAt }
@@ -178,16 +181,19 @@ export function EventDetailPage({
     return updatedEvent;
   }
 
-  async function handleCancel(): Promise<CustomerEvent | undefined> {
+  async function handleCancel(expectedRevision?: number): Promise<CustomerEvent | undefined> {
     if (!cancelEvent) return undefined;
-    const updatedEvent = await cancelEvent(currentEvent.id);
+    const updatedEvent = await cancelEvent(currentEvent.id, expectedRevision);
     if (updatedEvent) returnToAgenda(updatedEvent);
     return updatedEvent;
   }
 
-  async function handleOccur(occurredAt: string): Promise<CustomerEvent | undefined> {
+  async function handleOccur(
+    occurredAt: string,
+    expectedRevision?: number,
+  ): Promise<CustomerEvent | undefined> {
     if (!occurEvent) return undefined;
-    const updatedEvent = await occurEvent(currentEvent.id, occurredAt);
+    const updatedEvent = await occurEvent(currentEvent.id, occurredAt, expectedRevision);
     if (updatedEvent) returnToAgenda(updatedEvent);
     return updatedEvent;
   }

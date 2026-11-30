@@ -140,3 +140,81 @@ it('allows closing a conflicted draft when the latest event cannot be fetched', 
   fireEvent.click(close);
   expect(container.querySelector('[data-event-form]')).toBeNull();
 });
+
+it.each(['occur', 'cancel'] as const)(
+  'uses the revision captured when %s confirmation opened',
+  async (action) => {
+    const original: CustomerEvent = {
+      id: 'event',
+      customerId: 'customer',
+      status: 'PLANNED',
+      scheduledAt: '2026-12-01T10:00:00Z',
+      revision: 1,
+    };
+    const callback = vi.fn().mockResolvedValue(original);
+    const view = (event: CustomerEvent) => (
+      <MemoryRouter>
+        <I18nProvider locale="ko">
+          <EventDetail
+            event={event}
+            customerName="고객"
+            customerPath="/"
+            now={new Date('2026-11-27T00:00:00Z')}
+            onOccurEvent={callback}
+            onCancelEvent={callback}
+          />
+        </I18nProvider>
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(view(original));
+    fireEvent.click(container.querySelector(`[data-event-action="${action}"]`)!);
+    rerender(view({ ...original, revision: 2, scheduledAt: '2026-12-02T11:00:00Z' }));
+    fireEvent.click(
+      container.querySelector(
+        action === 'occur' ? '[data-event-occurrence-confirm]' : '[data-event-cancel-confirm]',
+      )!,
+    );
+    await waitFor(() => expect(callback).toHaveBeenCalled());
+    if (action === 'occur') expect(callback).toHaveBeenCalledWith(original.scheduledAt, 1);
+    else expect(callback).toHaveBeenCalledWith(1);
+  },
+);
+
+it.each(['occur', 'cancel'] as const)(
+  'blocks repeated %s confirmation after a revision conflict',
+  async (action) => {
+    const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+    const event: CustomerEvent = {
+      id: 'event',
+      customerId: 'customer',
+      status: 'PLANNED',
+      scheduledAt: '2026-12-01T10:00:00Z',
+      revision: 1,
+    };
+    const callback = vi.fn().mockRejectedValue(new CarelogHttpError(409));
+    const reload = vi.fn().mockResolvedValue({ ...event, revision: 2 });
+    const { container } = render(
+      <MemoryRouter>
+        <I18nProvider locale="ko">
+          <EventDetail
+            event={event}
+            customerName="고객"
+            customerPath="/"
+            now={new Date('2026-11-27T00:00:00Z')}
+            onOccurEvent={callback}
+            onCancelEvent={callback}
+            onReloadConflict={reload}
+          />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(container.querySelector(`[data-event-action="${action}"]`)!);
+    const confirm = container.querySelector(
+      action === 'occur' ? '[data-event-occurrence-confirm]' : '[data-event-cancel-confirm]',
+    ) as HTMLButtonElement;
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm.disabled).toBe(true));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledTimes(1);
+  },
+);

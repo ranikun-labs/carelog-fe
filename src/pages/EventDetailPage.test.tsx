@@ -23,6 +23,7 @@ const plannedEvent: CustomerEvent = {
   scheduledAt: '2026-08-11T09:00:00+00:00',
   descriptor: '예정 상담',
   note: '기존 메모',
+  revision: 4,
 };
 
 function ScheduleProbe() {
@@ -105,6 +106,7 @@ describe('EventDetailPage with an injected event port', () => {
     expect(port.edit).toHaveBeenCalledWith(plannedEvent, {
       descriptor: '변경 상담',
       note: '새 메모',
+      expectedRevision: 4,
       scheduledAt: toCanonicalTimestamp('2026-08-15T11:30'),
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"PLANNED"');
@@ -131,6 +133,7 @@ describe('EventDetailPage with an injected event port', () => {
     );
     expect(port.edit).toHaveBeenCalledWith(occurredEvent, {
       occurredAt: toCanonicalTimestamp('2026-08-11T09:25'),
+      expectedRevision: 4,
     });
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
@@ -152,6 +155,7 @@ describe('EventDetailPage with an injected event port', () => {
     expect(port.occur).toHaveBeenCalledWith(
       plannedEvent.id,
       toCanonicalTimestamp('2026-08-11T09:45'),
+      4,
     );
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"OCCURRED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
@@ -168,7 +172,7 @@ describe('EventDetailPage with an injected event port', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: '일정 테스트 화면' })).toBeVisible(),
     );
-    expect(port.cancel).toHaveBeenCalledWith(plannedEvent.id);
+    expect(port.cancel).toHaveBeenCalledWith(plannedEvent.id, 4);
     expect(screen.getByTestId('event-result')).toHaveTextContent('"status":"CANCELLED"');
     expect(screen.getByTestId('event-result')).toHaveTextContent(
       '"scheduledAt":"2026-08-11T09:00:00+00:00"',

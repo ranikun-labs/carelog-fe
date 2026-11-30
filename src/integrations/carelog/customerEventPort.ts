@@ -10,6 +10,7 @@ import {
   mapCustomerEventResponse,
   toCustomerEventCreateBody,
   toCustomerEventPatchBody,
+  requireExpectedRevision,
 } from '@/integrations/carelog/mappers';
 import type { CarelogTimeRange } from '@/integrations/carelog/timeRange';
 
@@ -31,8 +32,8 @@ export interface CustomerEventPort {
   get: (eventId: string) => Promise<CustomerEvent>;
   create: (input: CustomerEventCreationInput) => Promise<CustomerEvent>;
   edit: (current: CustomerEvent, changes: CustomerEventEdit) => Promise<CustomerEvent>;
-  occur: (eventId: string, occurredAt: string) => Promise<CustomerEvent>;
-  cancel: (eventId: string) => Promise<CustomerEvent>;
+  occur: (eventId: string, occurredAt: string, expectedRevision?: number) => Promise<CustomerEvent>;
+  cancel: (eventId: string, expectedRevision?: number) => Promise<CustomerEvent>;
 }
 
 export function createCarelogCustomerEventPort(client: CarelogHttpClient): CustomerEventPort {
@@ -72,14 +73,21 @@ export function createCarelogCustomerEventPort(client: CarelogHttpClient): Custo
       );
     },
 
-    async occur(eventId, occurredAt) {
+    async occur(eventId, occurredAt, expectedRevision) {
       return mapCustomerEventResponse(
-        await client.post<unknown>(`${eventPath(eventId)}/occur`, { occurredAt }),
+        await client.post<unknown>(`${eventPath(eventId)}/occur`, {
+          occurredAt,
+          expectedRevision: requireExpectedRevision(expectedRevision),
+        }),
       );
     },
 
-    async cancel(eventId) {
-      return mapCustomerEventResponse(await client.post<unknown>(`${eventPath(eventId)}/cancel`));
+    async cancel(eventId, expectedRevision) {
+      return mapCustomerEventResponse(
+        await client.post<unknown>(`${eventPath(eventId)}/cancel`, {
+          expectedRevision: requireExpectedRevision(expectedRevision),
+        }),
+      );
     },
   };
 }
