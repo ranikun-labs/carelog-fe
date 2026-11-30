@@ -141,6 +141,8 @@ export function AssistantSurface({
           : resultText,
     );
     setSaveFailed(false);
+    setMemoConflict(false);
+    setLatestEvent(null);
     setIsMemoSaving(false);
     setSavedMessage(null);
     setIsMemoEditing(true);
