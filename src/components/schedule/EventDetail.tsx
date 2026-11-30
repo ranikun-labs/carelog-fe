@@ -86,8 +86,11 @@ export function EventDetail({
   const actionAwaitingUpdate =
     refreshedActionEvent !== null &&
     (refreshedActionEvent.id !== event.id ||
-      refreshedActionEvent.status !== event.status ||
-      refreshedActionEvent.revision !== event.revision);
+      event.revision === undefined ||
+      refreshedActionEvent.revision === undefined ||
+      event.revision < refreshedActionEvent.revision ||
+      (event.revision === refreshedActionEvent.revision &&
+        event.status !== refreshedActionEvent.status));
   const actionRefreshLock = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [occurrenceFieldError, setOccurrenceFieldError] = useState<string | null>(null);
@@ -118,7 +121,12 @@ export function EventDetail({
     setActionRefreshing(true);
     try {
       const refreshed = await onReloadAction();
-      if (refreshed.id !== event.id) throw new Error('Wrong event');
+      if (
+        refreshed.id !== event.id ||
+        !Number.isSafeInteger(refreshed.revision) ||
+        refreshed.revision! < 0
+      )
+        throw new Error('Invalid event refresh');
       setRefreshedActionEvent(refreshed);
       setActionNeedsRefresh(false);
     } catch {
