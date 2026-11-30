@@ -30,6 +30,7 @@ interface EventCreateDraftContextValue {
   draft: EventCreateDraft;
   updateDraft: (changes: Partial<EventCreateDraft>) => void;
   clearDraft: () => void;
+  failedEditDrafts: WeakMap<object, EventFormDraft>;
 }
 
 const EMPTY_DRAFT: EventCreateDraft = {
@@ -58,6 +59,9 @@ function EventCreateDraftRouteReset({ onLeaveCreate }: { onLeaveCreate: () => vo
 
 export function EventCreateDraftProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<EventCreateDraft>(EMPTY_DRAFT);
+  // A submission snapshot belongs to one request in one visit. Once it is released,
+  // its recovery draft can be collected without retaining old visits or events.
+  const [failedEditDrafts] = useState(() => new WeakMap<object, EventFormDraft>());
   const inRouter = useInRouterContext();
 
   const updateDraft = useCallback((changes: Partial<EventCreateDraft>) => {
@@ -80,8 +84,8 @@ export function EventCreateDraftProvider({ children }: { children: ReactNode }) 
   }, []);
 
   const value = useMemo<EventCreateDraftContextValue>(
-    () => ({ draft, updateDraft, clearDraft }),
-    [clearDraft, draft, updateDraft],
+    () => ({ draft, updateDraft, clearDraft, failedEditDrafts }),
+    [clearDraft, draft, failedEditDrafts, updateDraft],
   );
 
   return (
@@ -97,4 +101,8 @@ export function useEventCreateDraft(): EventCreateDraftContextValue {
   if (!context)
     throw new Error('useEventCreateDraft must be used within EventCreateDraftProvider.');
   return context;
+}
+
+export function useOptionalFailedEventEditDrafts(): WeakMap<object, EventFormDraft> | undefined {
+  return useContext(EventCreateDraftContext)?.failedEditDrafts;
 }
