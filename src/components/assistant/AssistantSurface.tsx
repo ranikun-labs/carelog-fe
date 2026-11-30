@@ -62,6 +62,7 @@ export function AssistantSurface({
   const [hasSavedMemo, setHasSavedMemo] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [isMemoSaving, setIsMemoSaving] = useState(false);
+  const memoGenerationRef = useRef(0);
   const requestLockRef = useRef(false);
   const lastRequestRef = useRef<LastRequest | null>(null);
   const confirmationRef = useRef<HTMLParagraphElement>(null);
@@ -77,6 +78,8 @@ export function AssistantSurface({
 
   function requestAssistant(nextRequest: LastRequest) {
     if (!adapter || requestLockRef.current || !nextRequest.question.trim()) return;
+    memoGenerationRef.current += 1;
+    setReloadingEvent(false);
     requestLockRef.current = true;
     lastRequestRef.current = nextRequest;
     setRequestState('loading');
@@ -122,6 +125,8 @@ export function AssistantSurface({
 
   function beginMemoEdit() {
     if (!result || hasSavedMemo) return;
+    memoGenerationRef.current += 1;
+    setReloadingEvent(false);
     const existingMemo =
       context.navigation.context.kind === 'customer'
         ? context.customer.customerMemo
@@ -150,9 +155,11 @@ export function AssistantSurface({
 
   async function reloadEvent() {
     if (!onReloadEvent || reloadingEvent) return;
+    const generation = memoGenerationRef.current;
     setReloadingEvent(true);
     try {
       const latest = await onReloadEvent();
+      if (generation !== memoGenerationRef.current) return;
       if (
         latest.id !== context.event?.id ||
         latest.status !== context.event.status ||
@@ -161,15 +168,16 @@ export function AssistantSurface({
         throw new Error('Event cannot be safely rebased');
       setLatestEvent(latest);
     } catch {
-      setLatestEvent(null);
+      if (generation === memoGenerationRef.current) setLatestEvent(null);
     } finally {
-      setReloadingEvent(false);
+      if (generation === memoGenerationRef.current) setReloadingEvent(false);
     }
   }
 
   async function saveMemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isMemoSaving || memoConflict) return;
+    const generation = memoGenerationRef.current;
     const normalizedMemo = memoDraft.trim();
     setSaveFailed(false);
     setSavedMessage(null);
@@ -186,6 +194,7 @@ export function AssistantSurface({
 
       setIsMemoSaving(true);
       await Promise.resolve(saved);
+      if (generation !== memoGenerationRef.current) return;
       setIsMemoEditing(false);
       setHasSavedMemo(true);
       setSavedMessage(
@@ -194,13 +203,14 @@ export function AssistantSurface({
           : t('assistant.savedEventMemo'),
       );
     } catch (error) {
+      if (generation !== memoGenerationRef.current) return;
       setSaveFailed(true);
       if (context.navigation.context.kind !== 'customer' && getCarelogHttpStatus(error) === 409) {
         setMemoConflict(true);
         void reloadEvent();
       }
     } finally {
-      setIsMemoSaving(false);
+      if (generation === memoGenerationRef.current) setIsMemoSaving(false);
     }
   }
 
@@ -399,7 +409,9 @@ export function AssistantSurface({
                       <p>
                         {latestEvent
                           ? t('eventForm.conflictReview')
-                          : t('eventForm.conflictReload')}
+                          : !onReloadEvent
+                            ? t('eventForm.conflictUnavailable')
+                            : t('eventForm.conflictReload')}
                       </p>
                       {latestEvent ? (
                         <>
@@ -434,7 +446,12 @@ export function AssistantSurface({
                       type="button"
                       variant="ghost"
                       data-assistant-memo-cancel
-                      onClick={() => setIsMemoEditing(false)}
+                      onClick={() => {
+                        memoGenerationRef.current += 1;
+                        setReloadingEvent(false);
+                        setIsMemoSaving(false);
+                        setIsMemoEditing(false);
+                      }}
                     >
                       {t('assistant.cancelMemo')}
                     </Button>

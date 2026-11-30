@@ -305,6 +305,8 @@ export const ko: Messages = {
     leave: '나가기',
   },
   eventForm: {
+    conflictUnavailable:
+      '이 화면에서는 최신 메모를 불러올 수 없어요. 편집을 닫고 다시 시작해 주세요.',
     latestNote: '최신 저장 메모',
     conflictReview: '일정이 변경되었어요. 최신 내용과 작성 중인 내용을 확인한 뒤 저장해 주세요.',
     conflictReload: '최신 일정을 불러오지 못했어요. 작성 중인 내용은 유지됩니다.',

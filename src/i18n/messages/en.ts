@@ -312,6 +312,8 @@ export const en: Messages = {
     leave: 'Leave',
   },
   eventForm: {
+    conflictUnavailable:
+      'The latest note is unavailable in this context. Close the editor to start again.',
     latestNote: 'Latest saved note',
     conflictReview:
       'This event changed. Review your draft against the latest version before saving.',

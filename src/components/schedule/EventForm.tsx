@@ -278,7 +278,7 @@ export function EventForm({
             variant="text-neutral"
             size="sm"
             onClick={onCancel}
-            disabled={isSubmitting || conflict}
+            disabled={isSubmitting}
             data-event-form-cancel
           >
             {t('eventForm.cancel')}

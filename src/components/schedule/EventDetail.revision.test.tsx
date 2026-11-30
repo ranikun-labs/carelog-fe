@@ -104,3 +104,39 @@ it('preserves the draft on conflict and requires review of the latest revision b
   await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(2));
   expect(onEdit.mock.calls[1][1]).toMatchObject({ revision: 2, note: 'other note' });
 });
+
+it('allows closing a conflicted draft when the latest event cannot be fetched', async () => {
+  const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+  const event: CustomerEvent = {
+    id: 'event',
+    customerId: 'customer',
+    status: 'PLANNED',
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'old',
+    revision: 1,
+  };
+  const { container } = render(
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <EventDetail
+          event={event}
+          customerName="고객"
+          customerPath="/"
+          now={new Date('2026-11-27T00:00:00Z')}
+          onEdit={vi.fn().mockRejectedValue(new CarelogHttpError(409))}
+          onReloadConflict={vi.fn().mockRejectedValue(new Error('offline'))}
+        />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(container.querySelector('[data-event-action="edit"]')!);
+  fireEvent.change(container.querySelector('[data-event-field="note"]')!, {
+    target: { value: 'draft' },
+  });
+  fireEvent.submit(container.querySelector('[data-event-form]')!);
+  await waitFor(() => expect(container.textContent).toContain('다시 불러오기'));
+  const close = container.querySelector('[data-event-form-cancel]') as HTMLButtonElement;
+  expect(close.disabled).toBe(false);
+  fireEvent.click(close);
+  expect(container.querySelector('[data-event-form]')).toBeNull();
+});

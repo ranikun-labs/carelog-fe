@@ -228,3 +228,100 @@ it('keeps a conflicted event memo draft until the latest note is reviewed', asyn
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(save).toHaveBeenLastCalledWith('my draft', 2);
 });
+
+it('ignores a previous conflict reload after the memo editor is reopened', async () => {
+  const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+  const event = {
+    id: 'e',
+    customerId: customer.id,
+    status: 'PLANNED' as const,
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'old note',
+    revision: 1,
+  };
+  const context: ResolvedAssistantContext = {
+    navigation: {
+      context: { kind: 'planned-event', customerId: customer.id, eventId: event.id },
+      returnTo: { kind: 'event-detail', customerId: customer.id, eventId: event.id },
+    },
+    customer,
+    event,
+  };
+  let resolveReload!: (value: typeof event) => void;
+  const reload = vi.fn(
+    () =>
+      new Promise<typeof event>((resolve) => {
+        resolveReload = resolve;
+      }),
+  );
+  const save = vi.fn().mockRejectedValueOnce(new CarelogHttpError(409));
+  render(
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <AssistantSurface
+          context={context}
+          adapter={createDeterministicAssistantAdapter({ latencyMs: 0 })}
+          onBack={vi.fn()}
+          onSaveEventMemo={save}
+          onReloadEvent={reload}
+        />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByLabelText('직접 질문'), { target: { value: '방문 준비' } });
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+  await screen.findByRole('heading', { name: '정리 결과' });
+  fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+  fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  fireEvent.click(document.querySelector('[data-assistant-memo-cancel]')!);
+  fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+  resolveReload({ ...event, note: 'stale reload', revision: 2 });
+  await waitFor(() => expect(screen.getByRole('button', { name: '메모 저장' })).toBeEnabled());
+  expect(screen.queryByText(/stale reload/)).not.toBeInTheDocument();
+});
+
+it('retains a conflicted draft without retry when no compatible reload exists', async () => {
+  const { CarelogHttpError } = await import('@/integrations/carelog/errors');
+  const event = {
+    id: 'e',
+    customerId: customer.id,
+    status: 'PLANNED' as const,
+    scheduledAt: '2026-12-01T10:00:00Z',
+    note: 'old',
+    revision: 1,
+  };
+  const context: ResolvedAssistantContext = {
+    navigation: {
+      context: { kind: 'planned-event', customerId: customer.id, eventId: event.id },
+      returnTo: { kind: 'event-detail', customerId: customer.id, eventId: event.id },
+    },
+    customer,
+    event,
+  };
+  const save = vi.fn().mockRejectedValue(new CarelogHttpError(409));
+  render(
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <AssistantSurface
+          context={context}
+          adapter={createDeterministicAssistantAdapter({ latencyMs: 0 })}
+          onBack={vi.fn()}
+          onSaveEventMemo={save}
+        />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByLabelText('직접 질문'), { target: { value: '방문 준비' } });
+  fireEvent.click(screen.getByRole('button', { name: '질문 보내기' }));
+  await screen.findByRole('heading', { name: '정리 결과' });
+  fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
+  fireEvent.change(screen.getByLabelText('메모'), { target: { value: 'synthetic draft' } });
+  fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
+  await screen.findByText(
+    '이 화면에서는 최신 메모를 불러올 수 없어요. 편집을 닫고 다시 시작해 주세요.',
+  );
+  expect(screen.getByLabelText('메모')).toHaveValue('synthetic draft');
+  expect(screen.getByRole('button', { name: '메모 저장' })).toBeDisabled();
+  expect(save).toHaveBeenCalledTimes(1);
+});

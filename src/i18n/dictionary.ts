@@ -288,6 +288,7 @@ export interface Messages {
     leave: string;
   };
   eventForm: {
+    conflictUnavailable: string;
     latestNote: string;
     conflictReview: string;
     conflictReload: string;
