@@ -153,8 +153,9 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   X-Forwarded-For overwrite, auth POST allowlist and 405s, body cap (413), upstream timeout (504),
   error JSON for 401/404/409/503/530, 502 on unreachable upstream and on non-JSON 2xx, 3xx, 204, 405, forced `no-store`,
   header allowlists, fail-closed config, and the auth rate limit (429 with `Retry-After`, per-path key, missing
-  binding 500, limiter error 503, non-auth paths unaffected). Status: NOT_RUN in the authoring environment
-  (`node_modules` absent); run `pnpm test` before merge.
+  binding 500, limiter error 503, non-auth paths unaffected). Status: `worker/src/dev-edge.test.ts` (104 tests) passed under vitest 4.1.10 in an
+  isolated scratch harness, not the repo's pnpm install, and both files pass strict TypeScript. Run `pnpm test`
+  in CI before merge. The Playwright spec `e2e-same-origin/same-origin-dev.spec.ts` was not run.
 - Gateway-side evidence (platform-services at `e6b7ad4`, read-only): the registration and Kakao routes have
   `RequestRateLimiter`, and `OAuthRateLimitFailureClosedFilter` answers 503 when Redis is unavailable. `/api/v1/auth/**`
   has no limiter. In platform-infra `c48c097`, `enable_valkey` defaults to `false`

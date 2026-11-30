@@ -49,10 +49,14 @@ function html(status: number, body = '<!doctype html><html><body>SPA</body></htm
   return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
+/** Cloudflare always sets cf-connecting-ip in production. Tests send it unless they opt out. */
+const DEFAULT_CLIENT_ADDRESS = '203.0.113.10';
+
 function browser(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
   const headers = new Headers(init.headers);
   if (init.method && init.method !== 'GET' && init.method !== 'HEAD' && !headers.has('origin'))
     headers.set('origin', PUBLIC);
+  if (!headers.has('cf-connecting-ip')) headers.set('cf-connecting-ip', DEFAULT_CLIENT_ADDRESS);
   return new Request(`${PUBLIC}${path}`, { ...init, headers });
 }
 
@@ -61,7 +65,11 @@ function browser(path: string, init: RequestInit & { headers?: Record<string, st
  * resolve `..` and turn `\` into `/`, which is what the raw-path guard must see first.
  */
 function rawRequest(rawUrl: string, method = 'GET'): Request {
-  return { url: rawUrl, method, headers: new Headers() } as unknown as Request;
+  return {
+    url: rawUrl,
+    method,
+    headers: new Headers({ 'cf-connecting-ip': DEFAULT_CLIENT_ADDRESS }),
+  } as unknown as Request;
 }
 
 describe('DEV same-origin edge routing', () => {
@@ -408,12 +416,16 @@ describe('DEV same-origin edge upstream timeout', () => {
   });
 
   it('answers 504 JSON when the Gateway does not respond in time', async () => {
+    // Checks the TimeoutError to 504 mapping. The stub rejects with the runtime's TimeoutError
+    // after the configured 20 ms. Driving a real AbortSignal.timeout() abort from inside this
+    // test did not deliver under vitest's Node worker (cause not isolated). The signal wiring
+    // is covered by the 10 s AbortSignal.timeout spy test above.
     const response = await handleDevEdgeRequest(
       browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
       { ...env, UPSTREAM_TIMEOUT_MS: '20' },
-      (_url, init) =>
+      () =>
         new Promise<Response>((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          setTimeout(() => reject(new DOMException('timed out', 'TimeoutError')), 20);
         }),
     );
 
@@ -548,7 +560,7 @@ describe('DEV same-origin edge request body cap', () => {
     const response = await handleDevEdgeRequest(
       new Request(`${PUBLIC}/api/v1/auth/login`, {
         method: 'POST',
-        headers: { origin: PUBLIC },
+        headers: { origin: PUBLIC, 'cf-connecting-ip': DEFAULT_CLIENT_ADDRESS },
         body: stream,
         duplex: 'half',
       } as RequestInit),
@@ -697,10 +709,21 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     for (const address of [undefined, 'not-an-ip', '2001:db8::1::2']) {
       const limiter = { limit: vi.fn(async () => ({ success: true })) };
       const upstream = vi.fn();
-      const headers: Record<string, string> = {};
-      if (address !== undefined) headers['cf-connecting-ip'] = address;
+      // A missing header must be sent without the helper's default, so build that request directly.
+      const request =
+        address === undefined
+          ? new Request(`${PUBLIC}/api/v1/auth/login`, {
+              method: 'POST',
+              headers: { origin: PUBLIC },
+              body: '{}',
+            })
+          : browser('/api/v1/auth/login', {
+              method: 'POST',
+              body: '{}',
+              headers: { 'cf-connecting-ip': address },
+            });
       const response = await handleDevEdgeRequest(
-        browser('/api/v1/auth/login', { method: 'POST', body: '{}', headers }),
+        request,
         { ...env, AUTH_RATE_LIMITER: limiter },
         upstream,
       );

@@ -64,7 +64,8 @@ test('signup, password login, reload, save, reload, logout work through the same
     const response = await handleDevEdgeRequest(
       new Request(request.url(), {
         method: request.method(),
-        headers: await request.allHeaders(),
+        // Cloudflare sets cf-connecting-ip in production; the browser does not, so the spec supplies it.
+        headers: { ...(await request.allHeaders()), 'cf-connecting-ip': '203.0.113.10' },
         body: postData ? new Uint8Array(postData) : undefined,
       }),
       env,
