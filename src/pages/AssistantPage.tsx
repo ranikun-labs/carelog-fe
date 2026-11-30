@@ -106,6 +106,7 @@ export function AssistantPage() {
           ? () =>
               eventStore.loadEvent(currentContext.event!.id, {
                 onlyIfStatus: currentContext.event!.status,
+                requireCurrent: true,
               })
           : undefined
       }

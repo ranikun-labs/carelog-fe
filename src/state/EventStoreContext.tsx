@@ -71,7 +71,7 @@ export interface EventStoreValue {
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
   loadEvent: (
     eventId: string,
-    options?: { onlyIfStatus?: CustomerEvent['status'] },
+    options?: { onlyIfStatus?: CustomerEvent['status']; requireCurrent?: boolean },
   ) => Promise<CustomerEvent>;
   createEvent: (input: EventCreationInput) => Promise<CustomerEvent>;
   editEvent: (eventId: string, changes: CustomerEventEdit) => Promise<CustomerEvent>;
@@ -285,7 +285,10 @@ export function EventStoreProvider({
   );
 
   const loadEvent = useCallback(
-    async (eventId: string, options?: { onlyIfStatus?: CustomerEvent['status'] }) => {
+    async (
+      eventId: string,
+      options?: { onlyIfStatus?: CustomerEvent['status']; requireCurrent?: boolean },
+    ) => {
       requireSessionOwner();
       const readGeneration = ++eventReadGenerationRef.current;
       const mutationEpoch = mutationEpochRef.current;
@@ -297,6 +300,7 @@ export function EventStoreProvider({
           readGeneration !== eventReadGenerationRef.current ||
           mutationEpoch !== mutationEpochRef.current
         ) {
+          if (options?.requireCurrent) throw new Error('Event refresh was superseded.');
           return event;
         }
         if (!options?.onlyIfStatus || event.status === options.onlyIfStatus)

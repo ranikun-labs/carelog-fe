@@ -180,3 +180,29 @@ describe('EventDetailPage with an injected event port', () => {
     expect(screen.getByTestId('event-result')).not.toHaveTextContent('"occurredAt"');
   });
 });
+
+it('discards the previous event confirmation when the selected event changes', () => {
+  const other: CustomerEvent = { ...plannedEvent, id: 'event-2', revision: plannedEvent.revision };
+  const occur = vi.fn();
+  const view = (id: string) => (
+    <MemoryRouter>
+      <I18nProvider locale="ko">
+        <CustomerStoreProvider initialCustomers={[customer]}>
+          <EventDetailPage
+            eventId={id}
+            events={[plannedEvent, other]}
+            customers={[{ id: customer.id, displayName: customer.displayName }]}
+            now={now}
+            onOccurEvent={occur}
+          />
+        </CustomerStoreProvider>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+  const { container, rerender } = render(view(plannedEvent.id));
+  fireEvent.click(container.querySelector('[data-event-action="occur"]')!);
+  expect(container.querySelector('[data-event-occurrence-confirm]')).not.toBeNull();
+  rerender(view(other.id));
+  expect(container.querySelector('[data-event-occurrence-confirm]')).toBeNull();
+  expect(occur).not.toHaveBeenCalled();
+});
