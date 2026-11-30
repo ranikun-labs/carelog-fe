@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   handleDevEdgeRequest as handleRequest,
   parseExactOrigin,
+  rateLimitClientKey,
   type DevEdgeEnv,
 } from './dev-edge';
 
@@ -652,6 +653,68 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     expect(limiter.limit).toHaveBeenCalledWith({ key: '203.0.113.10|/api/v1/auth/login' });
   });
 
+  it.each(AUTH_PATHS)('invokes the limiter exactly once before forwarding %s', async (path) => {
+    const limiter = { limit: vi.fn(async () => ({ success: true })) };
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok' }));
+    await handleDevEdgeRequest(
+      browser(path, { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '203.0.113.10' } }),
+      { ...env, AUTH_RATE_LIMITER: limiter },
+      upstream,
+    );
+
+    expect(limiter.limit).toHaveBeenCalledTimes(1);
+    expect(limiter.limit).toHaveBeenCalledWith({ key: `203.0.113.10|${path}` });
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one budget for two IPv6 addresses in the same /64', async () => {
+    const keys: string[] = [];
+    const limiter = {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    for (const address of ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:0db8:0001:0002::1']) {
+      await handleDevEdgeRequest(
+        browser('/api/v1/auth/login', {
+          method: 'POST',
+          body: '{}',
+          headers: { 'cf-connecting-ip': address },
+        }),
+        { ...env, AUTH_RATE_LIMITER: limiter },
+        async () => json(200, { status: 200, message: 'ok' }),
+      );
+    }
+
+    expect(keys).toEqual([
+      '2001:db8:1:2::/64|/api/v1/auth/login',
+      '2001:db8:1:2::/64|/api/v1/auth/login',
+    ]);
+  });
+
+  it('fails closed with JSON 503 and no upstream call for a missing or invalid client address', async () => {
+    for (const address of [undefined, 'not-an-ip', '2001:db8::1::2']) {
+      const limiter = { limit: vi.fn(async () => ({ success: true })) };
+      const upstream = vi.fn();
+      const headers: Record<string, string> = {};
+      if (address !== undefined) headers['cf-connecting-ip'] = address;
+      const response = await handleDevEdgeRequest(
+        browser('/api/v1/auth/login', { method: 'POST', body: '{}', headers }),
+        { ...env, AUTH_RATE_LIMITER: limiter },
+        upstream,
+      );
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        status: 503,
+        message: 'The rate limiter is unavailable.',
+      });
+      expect(limiter.limit).not.toHaveBeenCalled();
+      expect(upstream).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not consult the limiter for non-auth API paths or for rejected methods', async () => {
     const limiter = { limit: vi.fn(async () => ({ success: false })) };
     const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok', data: [] }));
@@ -737,5 +800,35 @@ describe('DEV same-origin edge auth POST rate limit', () => {
       message: 'The rate limiter is unavailable.',
     });
     expect(upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe('rateLimitClientKey', () => {
+  it.each([
+    ['203.0.113.10', '203.0.113.10'],
+    ['203.000.113.010', '203.0.113.10'],
+    ['::ffff:203.0.113.10', '203.0.113.10'],
+    ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:db8:1:2::/64'],
+    ['2001:0db8:0001:0002:0000:0000:0000:0001', '2001:db8:1:2::/64'],
+    ['2001:db8:1:2::1', '2001:db8:1:2::/64'],
+    ['2001:db8:1:3::1', '2001:db8:1:3::/64'],
+    ['::1', '0:0:0:0::/64'],
+    ['64:ff9b::198.51.100.7', '64:ff9b:0:0::/64'],
+  ])('maps %s to %s', (address, key) => {
+    expect(rateLimitClientKey(address)).toBe(key);
+  });
+
+  it.each([
+    '',
+    'not-an-ip',
+    '203.0.113',
+    '256.1.1.1',
+    'fe80::1%eth0',
+    '2001:db8::1::2',
+    '2001:db8:1:2:3:4:5:6:7',
+    '2001:db8:g::1',
+    '::ffff:256.1.1.1',
+  ])('returns null for malformed address %j', (address) => {
+    expect(rateLimitClientKey(address)).toBeNull();
   });
 });

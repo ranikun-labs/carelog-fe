@@ -25,6 +25,8 @@ export interface AuthRateLimiter {
 
 /** Fixed window of the `simple` binding in wrangler.jsonc. Also sent as Retry-After on 429. */
 const AUTH_RATE_LIMIT_PERIOD_SECONDS = 60;
+/** IPv6 clients are limited per /64: one subscriber commonly controls the whole /64. */
+const IPV6_LIMIT_PREFIX_GROUPS = 4;
 
 const REGISTRATION_PATH = '/api/v1/auth/carelog/registration';
 // The complete auth route set the FE calls (src/integrations/carelog/authPort.ts).
@@ -236,11 +238,76 @@ function toEdgeResponse(upstream: Response): Response {
   return new Response(upstream.body, { status, headers });
 }
 
+/** Dotted-quad IPv4 into four octets, or null. Leading zeros are accepted and normalized away. */
+function parseIPv4(value: string): number[] | null {
+  const parts = value.split('.');
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet > 255) return null;
+    octets.push(octet);
+  }
+  return octets;
+}
+
+/** IPv6 text (with optional `::` and embedded IPv4 tail) into eight 16-bit groups, or null. */
+function parseIPv6(value: string): number[] | null {
+  if (value.includes('%')) return null; // zone identifiers are not expected from Cloudflare
+  let text = value;
+  const lastColon = text.lastIndexOf(':');
+  if (lastColon === -1) return null;
+  const tail = text.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    const v4 = parseIPv4(tail);
+    if (!v4) return null;
+    text = `${text.slice(0, lastColon + 1)}${((v4[0]! << 8) | v4[1]!).toString(16)}:${((v4[2]! << 8) | v4[3]!).toString(16)}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const groupsOf = (part: string): string[] => (part === '' ? [] : part.split(':'));
+  const head = groupsOf(halves[0] ?? '');
+  const rest = halves.length === 2 ? groupsOf(halves[1] ?? '') : [];
+  const present = head.length + rest.length;
+  if (halves.length === 1 ? present !== 8 : present > 7) return null;
+  const toNumber = (group: string): number | null =>
+    /^[0-9a-f]{1,4}$/i.test(group) ? Number.parseInt(group, 16) : null;
+  const headValues = head.map(toNumber);
+  const restValues = rest.map(toNumber);
+  if (headValues.some((v) => v === null) || restValues.some((v) => v === null)) return null;
+  const zeros = new Array<number>(8 - present).fill(0);
+  return [...(headValues as number[]), ...zeros, ...(restValues as number[])];
+}
+
+/**
+ * The rate-limit identity for a verified client address. IPv4 keeps its canonical dotted form.
+ * IPv4-mapped IPv6 (::ffff:a.b.c.d) is the same client as its IPv4 form. Other IPv6 is keyed by
+ * its /64 prefix. Returns null for anything unparseable, so the caller fails closed.
+ */
+export function rateLimitClientKey(address: string): string | null {
+  const v4 = parseIPv4(address);
+  if (v4) return v4.join('.');
+  const v6 = parseIPv6(address);
+  if (!v6) return null;
+  const mapped = v6.slice(0, 5).every((group) => group === 0) && v6[5] === 0xffff;
+  if (mapped) {
+    const hi = v6[6]!;
+    const lo = v6[7]!;
+    return [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff].join('.');
+  }
+  const prefix = v6
+    .slice(0, IPV6_LIMIT_PREFIX_GROUPS)
+    .map((group) => group.toString(16))
+    .join(':');
+  return `${prefix}::/64`;
+}
+
 /**
  * Per-client limit for the four POST auth paths, counted at the edge before any upstream call.
- * Key: verified client address plus path, so each path has its own budget. Fails closed:
- * a missing binding or a limiter error answers JSON 500 or 503 and nothing is forwarded.
- * Returns a Response when the request must not proceed, otherwise null.
+ * Key: normalized client identity plus path, so each path has its own budget. Fails closed:
+ * a missing binding, an invalid client address or a limiter error answers JSON 500 or 503 and
+ * nothing is forwarded. Returns a Response when the request must not proceed, otherwise null.
  */
 async function checkAuthRateLimit(
   request: Request,
@@ -250,10 +317,13 @@ async function checkAuthRateLimit(
   if (!limiter || typeof limiter.limit !== 'function') {
     return jsonResponse(500, 'The DEV edge is not configured.');
   }
-  const clientAddress = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const clientKey = rateLimitClientKey(request.headers.get('cf-connecting-ip') ?? '');
+  if (clientKey === null) {
+    return jsonResponse(503, 'The rate limiter is unavailable.');
+  }
   let outcome: { success: boolean };
   try {
-    outcome = await limiter.limit({ key: `${clientAddress}|${pathname}` });
+    outcome = await limiter.limit({ key: `${clientKey}|${pathname}` });
   } catch {
     return jsonResponse(503, 'The rate limiter is unavailable.');
   }

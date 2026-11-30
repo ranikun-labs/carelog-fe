@@ -109,6 +109,8 @@ try {
     // Wrangler may print binding details. Never emit the protected IDs.
     let output = result.output;
     for (const [, value] of substitutions) {
+      // Short values are too common to redact usefully and would mangle unrelated output.
+      if (value.length < 6) continue;
       const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       output = output.replace(new RegExp(escaped, 'gi'), '[REDACTED]');
     }

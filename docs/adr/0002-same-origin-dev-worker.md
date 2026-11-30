@@ -30,7 +30,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 - `PUBLIC_ORIGIN` is the exact browser origin of the Worker. The Worker sends it as `Origin`
   only on `POST /api/v1/auth/carelog/registration`. That origin must be in the Gateway allowlist.
 - `GATEWAY_ORIGIN` is the exact HTTPS origin of the public DEV Gateway, with no path.
-  It is a Worker secret, not a committed value. Plain HTTP is accepted only for loopback, for local runs.
+  Under the VPC transport it is a Worker var in `wrangler.jsonc`, and the committed loopback value is routed by the VPC binding. Plain HTTP is accepted only for loopback.
 - Raw path guard, for every path. It reads `request.url` as the runtime delivers it, before the URL
   parser runs on it. The request is rejected with JSON 400 if the path contains `%2f`, `%5c` or `%2e`
   (case-insensitive), `;`, `\`, `//`, a `..` segment, or a percent-encoded unreserved character (for
@@ -67,22 +67,31 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   only after the Origin check. The key is the verified client address (`cf-connecting-ip`) plus the
   path, so each path has its own budget. A limited request gets JSON 429 with `Retry-After: 60` and
   `no-store`. An in-isolate counter is not used: it is not a global limit.
-- Fail closed. A missing binding answers JSON 500 on the four auth paths only. A limiter error answers
-  JSON 503. Neither contacts the Gateway. Other `/api` paths are unaffected by the binding.
+- Client identity. IPv4 is keyed by its dotted address. IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is keyed as that IPv4.
+  Other IPv6 is keyed by its /64 prefix, since one subscriber can rotate addresses inside it. A missing or
+  unparseable `cf-connecting-ip` answers JSON 503 with no upstream call.
+- Fail closed. A missing binding answers JSON 500 on the four auth paths only. A limiter error or an invalid
+  client address answers JSON 503. None of these contacts the Gateway. Other `/api` paths are unaffected by the binding.
+- Scope and residual risk. Counting is per Cloudflare location and approximate, not a global count. It is
+  per client identity and path, not per account, so a distributed attack across many addresses or a
+  credential-stuffing run against one account is not limited here. Core-side account lockout was not verified
+  in this change. The Gateway route `/api/v1/auth/**` has no limiter, so a direct hit on the Gateway host bypasses
+  this binding until the ingress item (checklist 4) is verified.
 - The Gateway host is also reachable without the Worker. The Gateway has no login or refresh limit:
   `/api/v1/auth/**` routes to Core with no `RequestRateLimiter` (platform-services
   `gateway-app/src/main/resources/application.yml`, `platform-identity-auth` route). Its limiter covers only
   carelog registration and Kakao OAuth, and it needs Redis, which the current DEV infra leaves off by default
   (see Verification). So the Gateway's ingress must be restricted to the Worker only (checklist 4).
   The edge binding does not protect a direct hit on the Gateway host.
-- `workers_dev` is disabled. The custom domain is the only public entry (checklist 8).
+- The current DEV entrypoint is `workers.dev` (`workers_dev: true`, `preview_urls: false` in `wrangler.jsonc`).
+  When the entrypoint moves to a custom domain, `workers_dev` is set to false and checklist 8 applies.
 
 ## Exact values to configure
 
 | Name                                                      | Where                               | Value                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`                                           | Worker secret                       | `https://<dev-fe-host>` (scheme, host, port; no path). Example form only.                                                                                                                                                                                                                                                                                                                                                     |
-| `GATEWAY_ORIGIN`                                          | Worker secret                       | `https://<dev-api-host>` (the public Cloudflare Tunnel hostname that maps to the Gateway, no path).                                                                                                                                                                                                                                                                                                                           |
+| `PUBLIC_ORIGIN`                                           | Worker var (`wrangler.jsonc` `vars`) | `https://<dev-fe-host>` (scheme, host, port; no path). Example form only.                                                                                                                                                                                                                                                                                                                                                     |
+| `GATEWAY_ORIGIN`                                          | Worker var (`wrangler.jsonc` `vars`); committed value is the loopback origin routed by the VPC binding | `https://<dev-api-host>` (the public Cloudflare Tunnel hostname that maps to the Gateway, no path).                                                                                                                                                                                                                                                                                                                           |
 | `UPSTREAM_TIMEOUT_MS`                                     | Worker var (`[vars]`)               | `10000` (default when unset). Whole number, 1 to 60000. Keep it below the Tunnel and Cloudflare idle timeouts.                                                                                                                                                                                                                                                                                                                |
 | `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ENABLED`           | Gateway env                         | `true`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `platform.gateway.carelog-registration-allowed-origins`   | Gateway config                      | exactly the `PUBLIC_ORIGIN` value. Env form assumed to be `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS` (Spring relaxed binding). Verify before enabling.                                                                                                                                                                                                                                                           |
@@ -98,15 +107,15 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 - Worker 이름: `carelog-fe-dev`. 루트 `wrangler.jsonc`가 유일한 정의다.
 - routes / custom domain: 미정. `routes`는 배포 환경에서 지정하며 호스트명을 커밋하지 않는다.
-- `PUBLIC_ORIGIN` (Worker secret): 미정. 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
-- `GATEWAY_ORIGIN` (Worker secret): 미정. 형식은 `https://<host>`이며 경로를 붙이지 않는다.
+- `PUBLIC_ORIGIN` (Worker var): 미정. 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
+- `GATEWAY_ORIGIN` (Worker var): 미정. 형식은 `https://<host>`이며 경로를 붙이지 않는다.
 - Cloudflare account / zone: 미정.
 - Gateway env `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS`: 값은 `PUBLIC_ORIGIN`과 문자 단위로 정확히 같아야 한다(`https://host`, 끝 슬래시 없음). 다르면 등록 요청이 403으로 거부된다.
 - Gateway env `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS`: cloudflared가 `X-Forwarded-For`를 덧붙이지 않으면 `1`, 덧붙이면 `2`. 값은 추정하지 말고 checklist 3의 실측으로 정한다.
 
 ## Deploy checklist (must verify before the DEV URL is shared)
 
-1. Secrets and vars are set on the Worker: `GATEWAY_ORIGIN`, `PUBLIC_ORIGIN`. `UPSTREAM_TIMEOUT_MS` is
+1. Vars are set on the Worker: `GATEWAY_ORIGIN`, `PUBLIC_ORIGIN` (both in `wrangler.jsonc` `vars`). `UPSTREAM_TIMEOUT_MS` is
    either unset or a valid value. A missing or malformed secret shows up as 500 JSON on every `/api` call.
    The protected Cloudflare Builds variables `DEV_GATEWAY_SERVICE_ID` and `AUTH_RATE_LIMIT_NAMESPACE_ID` are set.
    `deploy:dev` refuses to run without either.
@@ -125,7 +134,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
    `GET /API/v1/x` returns 404 JSON. `GET /api/v1/x%2fy` returns 400 JSON. An unknown `/api` path returns JSON 404.
 6. `run_worker_first` routing works in the deployed Worker. `/api` and `/api/v1/...` reach the Worker, not assets.
 7. The FE build used `VITE_CARELOG_API_BASE_URL=/`, and the `dist/` deployed with the Worker matches it.
-8. **workers.dev disabled (must verify).** `workers_dev: false` is in `wrangler.jsonc`, and a custom domain
+8. **Custom domain only (applies at the custom-domain switch, not to the current workers.dev entrypoint).** Set `workers_dev: false` in `wrangler.jsonc`, and a custom domain
    route is set in the deploy environment (no hostname is committed). The `<name>.<subdomain>.workers.dev`
    address returns 404 or is disabled, so the custom domain is the only public entry.
 9. **Binding values (must verify).** The `simple` binding accepts period 10 or 60 seconds. The deployed config uses
@@ -181,7 +190,7 @@ Order matters. The Worker code and the deploy command change together, so the pr
 Rollback:
 - Revert the merge commit. Restore the build and deploy commands recorded in step 3. The reverted deploy path
   does not need `AUTH_RATE_LIMIT_NAMESPACE_ID`.
-- Disable `workers_dev` by hand in the Cloudflare dashboard if it is enabled, because the revert does not change it.
+- Only if the custom-domain entrypoint was switched on: disable `workers_dev` by hand in the Cloudflare dashboard, because the revert does not change it. While the entrypoint is workers.dev, there is nothing to disable.
 - Removing the namespace and variables is optional after rollback. Leaving them is harmless.
 
 ## Open items
@@ -189,5 +198,6 @@ Rollback:
 - Confirm the Spring env-binding name for the allowlist and the trusted-hop count against the deployed chain (deploy checklist 2 and 3).
 - Confirm the Gateway's public DEV hostname is the one the Worker should use for `GATEWAY_ORIGIN`.
 - Tune the binding limit (20 per 60 s per path) after DEV traffic is observed. The starting values are not measured.
-- `wrangler.jsonc` currently sets `workers_dev: true`, while the Decision and checklist 8 say it is disabled. Resolve before DEV is shared.
+- Resolved: the DEV entrypoint stays `workers.dev` (`workers_dev: true`), which is the config in force. The earlier
+  "workers_dev disabled" wording described a future custom-domain entrypoint. Checklist 8 and the rollback step apply only at that switch.
 - The live path has not been exercised: no Worker deploy, no DEV Gateway call, no CI run on this branch.
