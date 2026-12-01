@@ -1,5 +1,5 @@
 {
-  "name": "dev-carelog-fe-dev",
+  "name": "carelog-fe-dev",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-11-19",
   "assets": {
@@ -19,7 +19,7 @@
   ],
   "vars": {
     "UPSTREAM_TIMEOUT_MS": "10000",
-    "PUBLIC_ORIGIN": "https://dev-carelog-fe-dev.ranikunlabs.workers.dev",
+    "PUBLIC_ORIGIN": "https://carelog-fe-dev.ranikunlabs.workers.dev",
     "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
   },
   "workers_dev": true,
