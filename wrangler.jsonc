@@ -1,11 +1,27 @@
 {
-  "name": "carelog-fe-dev",
+  "name": "dev-carelog-fe-dev",
+  "main": "worker/src/index.ts",
   "compatibility_date": "2026-11-19",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true,
   },
-  "previews": {},
-  "workers_dev": false,
-  "preview_urls": true
+  "vpc_services": [{ "binding": "DEV_GATEWAY", "service_id": "__DEV_GATEWAY_SERVICE_ID__" }],
+  // Per-client limit for the four POST auth paths (worker/src/dev-edge.ts). 20 per 60 s per key.
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "__AUTH_RATE_LIMIT_NAMESPACE_ID__",
+      "simple": { "limit": 20, "period": 60 },
+    },
+  ],
+  "vars": {
+    "UPSTREAM_TIMEOUT_MS": "10000",
+    "PUBLIC_ORIGIN": "https://dev-carelog-fe-dev.ranikunlabs.workers.dev",
+    "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
+  },
+  "workers_dev": true,
+  "preview_urls": false,
 }

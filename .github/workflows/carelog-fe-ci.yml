@@ -113,6 +113,18 @@ jobs:
         shell: bash
         run: pnpm run build 2>&1 | tee .artifacts/ci/build.log
 
+      - name: Install Chromium for the same-origin DEV edge spec
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Same-origin DEV edge Playwright spec
+        # The Playwright webServer builds with VITE_CARELOG_API_BASE_URL=/ and serves dist/ on 127.0.0.1.
+        # The spec forwards /api through the Worker handler; it needs no secrets.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm run test:e2e:same-origin 2>&1 | tee .artifacts/ci/same-origin-e2e.log
+
       - name: Preserve exact phase and assertion evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
