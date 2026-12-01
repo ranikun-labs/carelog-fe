@@ -7,7 +7,7 @@
 
 The public Gateway transport below is superseded: API requests now use only the `DEV_GATEWAY` Workers VPC Service binding. The root Wrangler file contains the official `vpc_services` binding and a non-deployable service ID placeholder; provisioning and the approved ID remain external. The configuration shape follows [Cloudflare VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/). The VPC Service must be configured to reach the private Gateway, and `GATEWAY_ORIGIN` must be an HTTP origin for the private Gateway listener on port 8080; the VPC Service binding selects the actual private destination. HTTP between the tunnel and Gateway is plaintext. No public fetch fallback exists.
 
-`PUBLIC_ORIGIN` is `https://carelog-fe-dev.ranikunlabs.workers.dev` and `GATEWAY_ORIGIN` is `http://127.0.0.1:8080`. Requests arriving at any other origin are rejected, including assets. API requests with an Origin header must match it, and API methods other than GET or HEAD require it. Registration forwards that exact Origin, while other paths do not forward it. Configure the Gateway registration allowlist accordingly. The VPC path, private Gateway and public origin require independent live verification before activation.
+`PUBLIC_ORIGIN` is `https://dev-carelog-fe-dev.ranikunlabs.workers.dev` and `GATEWAY_ORIGIN` is `http://127.0.0.1:8080`. Requests arriving at any other origin are rejected, including assets. API requests with an Origin header must match it, and API methods other than GET or HEAD require it. Registration forwards that exact Origin, while other paths do not forward it. Configure the Gateway registration allowlist accordingly. The VPC path, private Gateway and public origin require independent live verification before activation.
 
 Build with `VITE_CARELOG_API_BASE_URL=/ pnpm build`. Configure `DEV_GATEWAY_SERVICE_ID` as a protected Cloudflare Builds variable, then use `pnpm deploy:dev` as the deploy command. It requires a valid ID, generates a root-adjacent ignored config with restrictive permissions, invokes the pinned Wrangler using that config, redacts the ID in output, disables Wrangler disk logs, enables log sanitization and isolates any Wrangler logs in a private temporary directory, and removes both on completion. A cleanup failure fails the command. Deployment requires Cloudflare Builds (`WORKERS_CI=1`) with `WORKERS_CI_BRANCH=dev`; local `--check` does not deploy. `node scripts/deploy-dev-worker.mjs --check` validates generation without deploying. Never commit or print the ID; provision and protect the binding separately. Abrupt termination can leave the ignored temporary file or private Wrangler logs behind; remove them securely before sharing the workspace.
 
@@ -21,7 +21,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 - The Gateway's `CarelogRegistrationCorsConfiguration` (platform-services `f9adfd3`) rejects
   a non-allowlisted `Origin` with 403 on every request to that path, including the actual
   POST, not only the preflight. So the Origin the Worker sends must be in the allowlist.
-- The root `wrangler.jsonc` is the single Worker definition for `carelog-fe-dev`.
+- The root `wrangler.jsonc` is the single Worker definition for `dev-carelog-fe-dev`.
 
 ## Decision
 
@@ -91,7 +91,7 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 | Name                                                      | Where                               | Value                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`                                           | Worker var (`wrangler.jsonc` `vars`) | `https://carelog-fe-dev.ranikunlabs.workers.dev` (the current workers.dev entrypoint; no path, no trailing slash). |
+| `PUBLIC_ORIGIN`                                           | Worker var (`wrangler.jsonc` `vars`) | `https://dev-carelog-fe-dev.ranikunlabs.workers.dev` (the current workers.dev entrypoint; no path, no trailing slash). |
 | `GATEWAY_ORIGIN`                                          | Worker var (`wrangler.jsonc` `vars`) | `http://127.0.0.1:8080`. Plain HTTP is the only accepted scheme; the VPC binding routes it to the private Gateway. |
 | `UPSTREAM_TIMEOUT_MS`                                     | Worker var (`[vars]`)               | `10000` (default when unset). Whole number, 1 to 60000. Keep it below the Tunnel and Cloudflare idle timeouts.                                                                                                                                                                                                                                                                                                                |
 | `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ENABLED`           | Gateway env                         | `true`                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -106,9 +106,9 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 
 아래 값은 모두 아직 정해지지 않았다. 실제 값은 배포 환경에서만 설정하고 저장소에 커밋하지 않는다.
 
-- Worker 이름: `carelog-fe-dev`. 루트 `wrangler.jsonc`가 유일한 정의다.
+- Worker 이름: `dev-carelog-fe-dev`. 루트 `wrangler.jsonc`가 유일한 정의다.
 - routes / custom domain: 미정. `routes`는 배포 환경에서 지정하며 호스트명을 커밋하지 않는다.
-- `PUBLIC_ORIGIN` (Worker var): `https://carelog-fe-dev.ranikunlabs.workers.dev`로 확정(현재 workers.dev 진입점). 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
+- `PUBLIC_ORIGIN` (Worker var): `https://dev-carelog-fe-dev.ranikunlabs.workers.dev`로 확정(현재 workers.dev 진입점). 형식은 `https://<host>`이며 경로와 끝 슬래시를 붙이지 않는다.
 - `GATEWAY_ORIGIN` (Worker var): `http://127.0.0.1:8080`(VPC 전송). 공개 Gateway 호스트명이 아니다.
 - Cloudflare account / zone: 미정.
 - Gateway env `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS`: 값은 `PUBLIC_ORIGIN`과 문자 단위로 정확히 같아야 한다(`https://host`, 끝 슬래시 없음). 다르면 등록 요청이 403으로 거부된다.
@@ -205,7 +205,7 @@ Cutover order:
 4. Merge. Verify checklist items 1 to 12.
 
 Rollback, in this order:
-1. Immediate recovery: in the Cloudflare dashboard, roll the Worker `carelog-fe-dev` back to the recorded previous
+1. Immediate recovery: in the Cloudflare dashboard, roll the Worker `dev-carelog-fe-dev` back to the recorded previous
    version ID. This restores the previous Worker code without waiting for a repository change.
 2. Restore the previous build and deploy commands: `pnpm run build` (the base `build` script) and the Builds deploy
    command recorded before cutover (`npx wrangler deploy` on the base).
