@@ -38,3 +38,6 @@ test-results/
 # capacitor native platforms (not generated yet; ignored once added until intentionally tracked)
 ios/
 android/
+
+# Generated Wrangler configs contain a protected VPC service ID.
+.wrangler-dev-generated-*.jsonc
