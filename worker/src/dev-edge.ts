@@ -13,26 +13,36 @@ export interface DevEdgeEnv {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
   DEV_GATEWAY?: { fetch: (request: Request) => Promise<Response> };
   /**
-   * Cloudflare Rate Limiting binding for the four POST auth paths. Required for those paths
-   * only; a missing binding fails closed with JSON 500 before the Gateway is contacted.
+   * Cloudflare Rate Limiting bindings, one per budget (a binding has a single limit).
+   * Each is required only for its own path; a missing binding fails closed with JSON 500
+   * before the Gateway is contacted, and leaves the other auth paths unaffected.
+   * AUTH_RATE_LIMITER: refresh and logout (20 per 60 s).
    */
   AUTH_RATE_LIMITER?: AuthRateLimiter;
+  /** Login (10 per 60 s). */
+  AUTH_LOGIN_RATE_LIMITER?: AuthRateLimiter;
+  /** Carelog registration (6 per 60 s). */
+  AUTH_SIGNUP_RATE_LIMITER?: AuthRateLimiter;
 }
 
 export interface AuthRateLimiter {
   limit: (options: { key: string }) => Promise<{ success: boolean }>;
 }
 
-/** Fixed window of the `simple` binding in wrangler.jsonc. Also sent as Retry-After on 429. */
+/**
+ * Fixed window of every auth `simple` binding in wrangler.jsonc (all 60 s). Also sent as
+ * Retry-After on 429. A binding with a different period must not reuse this constant.
+ */
 const AUTH_RATE_LIMIT_PERIOD_SECONDS = 60;
 /** IPv6 clients are limited per /64: one subscriber commonly controls the whole /64. */
 const IPV6_LIMIT_PREFIX_GROUPS = 4;
 
+const LOGIN_PATH = '/api/v1/auth/login';
 const REGISTRATION_PATH = '/api/v1/auth/carelog/registration';
 // The complete auth route set the FE calls (src/integrations/carelog/authPort.ts).
 // Every one of them is POST. Any other method or path under /api/v1/auth is a 405.
 const AUTH_POST_PATHS: ReadonlySet<string> = new Set([
-  '/api/v1/auth/login',
+  LOGIN_PATH,
   '/api/v1/auth/refresh',
   '/api/v1/auth/logout',
   REGISTRATION_PATH,
@@ -303,11 +313,19 @@ export function rateLimitClientKey(address: string): string | null {
   return `${prefix}::/64`;
 }
 
+/** The limiter binding that owns one of the four POST auth paths. */
+function authLimiterFor(pathname: string, env: DevEdgeEnv): AuthRateLimiter | undefined {
+  if (pathname === REGISTRATION_PATH) return env.AUTH_SIGNUP_RATE_LIMITER;
+  if (pathname === LOGIN_PATH) return env.AUTH_LOGIN_RATE_LIMITER;
+  return env.AUTH_RATE_LIMITER;
+}
+
 /**
  * Per-client limit for the four POST auth paths, counted at the edge before any upstream call.
- * Key: normalized client identity plus path, so each path has its own budget. Fails closed:
- * a missing binding, an invalid client address or a limiter error answers JSON 500 or 503 and
- * nothing is forwarded. Returns a Response when the request must not proceed, otherwise null.
+ * Key: normalized client identity plus path. Each path has its own binding, so its budget is
+ * independent. Fails closed: a missing binding, an invalid client address or a limiter error
+ * answers JSON 500 or 503 and nothing is forwarded. Returns a Response when the request must
+ * not proceed, otherwise null.
  */
 async function checkAuthRateLimit(
   request: Request,
@@ -401,7 +419,11 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
   }
 
   if (AUTH_POST_PATHS.has(url.pathname)) {
-    const limited = await checkAuthRateLimit(request, url.pathname, env.AUTH_RATE_LIMITER);
+    const limited = await checkAuthRateLimit(
+      request,
+      url.pathname,
+      authLimiterFor(url.pathname, env),
+    );
     if (limited) return limited;
   }
 

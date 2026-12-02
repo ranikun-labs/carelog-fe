@@ -64,17 +64,28 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
   returned when the config is invalid. Nothing reaches the SPA fallback.
 - `wrangler.jsonc` sets `run_worker_first: true`, so the lowercase API namespace never
   goes to static assets.
-- Rate limiting on the Worker uses a Cloudflare Rate Limiting binding, `AUTH_RATE_LIMITER`
-  (`wrangler.jsonc` `ratelimits`, `simple` 20 requests per 60 s). Only the four POST auth paths
-  (`login`, `refresh`, `logout`, `carelog/registration`) are counted, before any upstream call, and
-  only after the Origin check. The key is the verified client address (`cf-connecting-ip`) plus the
-  path, so each path has its own budget. A limited request gets JSON 429 with `Retry-After: 60` and
-  `no-store`. An in-isolate counter is not used: it is not a global limit.
+- Rate limiting on the Worker uses Cloudflare Rate Limiting bindings (`wrangler.jsonc` `ratelimits`).
+  Only the four POST auth paths are counted, before any upstream call, and only after the Origin check.
+  The key is the verified client address (`cf-connecting-ip`) plus the path. A limited request gets
+  JSON 429 with `Retry-After: 60` and `no-store`. An in-isolate counter is not used: it is not a global limit.
+  One binding per budget, because a binding has a single limit and period. Routing is in `authLimiterFor`:
+
+  | Path | Binding | Limit | Namespace ID |
+  | --- | --- | --- | --- |
+  | `/api/v1/auth/carelog/registration` | `AUTH_SIGNUP_RATE_LIMITER` | 6 per 60 s | literal `1002` |
+  | `/api/v1/auth/login` | `AUTH_LOGIN_RATE_LIMITER` | 10 per 60 s | literal `1003` |
+  | `/api/v1/auth/refresh`, `/api/v1/auth/logout` | `AUTH_RATE_LIMITER` | 20 per 60 s | protected build variable `AUTH_RATE_LIMIT_NAMESPACE_ID` |
+
+  Why the signup and login IDs are literals while `AUTH_RATE_LIMITER` keeps the build variable: the namespace
+  ID is not a credential, so it is committed. The existing variable is not changed, so the cutover does not
+  add build variables. The literals must not collide with another rate-limit namespace in the same Cloudflare
+  account: a shared ID would share counters. Check this before the first deploy (checklist 9).
 - Client identity. IPv4 is keyed by its dotted address. IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is keyed as that IPv4.
   Other IPv6 is keyed by its /64 prefix, since one subscriber can rotate addresses inside it. A missing or
   unparseable `cf-connecting-ip` answers JSON 503 with no upstream call.
-- Fail closed. A missing binding answers JSON 500 on the four auth paths only. A limiter error or an invalid
-  client address answers JSON 503. None of these contacts the Gateway. Other `/api` paths are unaffected by the binding.
+- Fail closed. A missing binding answers JSON 500 on its own auth path only. A limiter error or an invalid
+  client address answers JSON 503. None of these contacts the Gateway. Other `/api` paths, and the other auth
+  paths, are unaffected by a missing binding.
 - Scope and residual risk. Counting is per Cloudflare location and approximate, not a global count. It is
   per client identity and path, not per account, so a distributed attack across many addresses or a
   credential-stuffing run against one account is not limited here. Core-side account lockout was not verified
@@ -100,7 +111,9 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 | `platform.gateway.carelog-registration-allowed-origins`   | Gateway config                      | exactly the `PUBLIC_ORIGIN` value. Env form assumed to be `PLATFORM_GATEWAY_CARELOG_REGISTRATION_ALLOWED_ORIGINS` (Spring relaxed binding). Verify before enabling.                                                                                                                                                                                                                                                           |
 | `PLATFORM_GATEWAY_AUTH_URI`                               | Gateway env                         | Platform Core, already `http://<prefix>-core.<namespace>:8081` in `platform-infra` `environments/dev/platform/services.tf:51`                                                                                                                                                                                                                                                                                                 |
 | `PLATFORM_GATEWAY_OAUTH_RATE_LIMIT_TRUSTED_PROXY_HOPS`    | Gateway env                         | Must match the real chain Worker to Tunnel to Gateway. Not verified here. See the deploy checklist.                                                                                                                                                                                                                                                                                                                           |
-| `AUTH_RATE_LIMITER` (`ratelimits` in `wrangler.jsonc`)    | Worker binding                      | `simple`: `limit` 20, `period` 60. Namespace ID is the protected Cloudflare Builds variable `AUTH_RATE_LIMIT_NAMESPACE_ID` (numeric), substituted by `deploy:dev`. A clinic behind one NAT IP shares the per-path budget, so tune it after DEV observation (checklist 9). |
+| `AUTH_SIGNUP_RATE_LIMITER` (`ratelimits`, namespace `1002`) | Worker binding                     | `simple`: `limit` 6, `period` 60. Literal namespace ID in `wrangler.jsonc`. A clinic behind one NAT IP shares the per-path budget, so tune it after DEV observation (checklist 9). |
+| `AUTH_LOGIN_RATE_LIMITER` (`ratelimits`, namespace `1003`) | Worker binding                     | `simple`: `limit` 10, `period` 60. Literal namespace ID in `wrangler.jsonc`. Same NAT caveat (checklist 9). |
+| `AUTH_RATE_LIMITER` (`ratelimits`, refresh and logout)    | Worker binding                      | `simple`: `limit` 20, `period` 60. Namespace ID is the protected Cloudflare Builds variable `AUTH_RATE_LIMIT_NAMESPACE_ID` (numeric), substituted by `deploy:dev`. |
 | Build                                                     | CI or local                         | `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` (outputs `dist/`)                                                                                                                                                                                                                                                                                                                                                             |
 | Deploy                                                    | repository root                     | `pnpm deploy:dev` on the dev branch in Cloudflare Builds (`WORKERS_CI=1`, `WORKERS_CI_BRANCH=dev`). Requires the protected variables `DEV_GATEWAY_SERVICE_ID` and `AUTH_RATE_LIMIT_NAMESPACE_ID`. Not run here: no Cloudflare account access. |
 
@@ -141,12 +154,15 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
    route is set in the deploy environment (no hostname is committed). The `<name>.<subdomain>.workers.dev`
    address returns 404 or is disabled, so the custom domain is the only public entry.
 9. **Binding values (must verify).** The `simple` binding accepts period 10 or 60 seconds. The deployed config uses
-   limit 20 and period 60 (`Retry-After` is fixed at 60). Confirm the binding deploys with the protected namespace ID.
+   limits 6 (signup), 10 (login) and 20 (refresh, logout), all with period 60 (`Retry-After` is fixed at 60).
+   Confirm the binding deploys with the protected namespace ID for `AUTH_RATE_LIMITER`, and that namespaces
+   `1002` and `1003` are not already used by another Worker or binding in the account.
    Tune the limit only after DEV observation, and record any change here.
-10. **Live 429 (must verify).** From one client IP, send more than 20 POSTs to `/api/v1/auth/login` within 60 s
+10. **Live 429 (must verify).** From one client IP, send more than 10 POSTs to `/api/v1/auth/login` within 60 s
     through the deployed Worker. Confirm 429 JSON with `Retry-After: 60` and `Cache-Control: no-store`.
-    Confirm `/api/v1/auth/refresh` and `/api/v1/auth/carelog/registration` also return 429 independently, and
-    that a non-auth `/api` path from the same IP is not limited by the auth budget. Record the timestamps and status codes.
+    Repeat with more than 6 POSTs to `/api/v1/auth/carelog/registration` and more than 20 to `/api/v1/auth/refresh`.
+    Each path must return 429 on its own budget, and a non-auth `/api` path from the same IP must not be limited
+    by the auth budget. Record the timestamps and status codes.
 11. **Preview URL disabled (must verify).** `preview_urls: false` is in `wrangler.jsonc`. The
     `<version>-<name>.<subdomain>.workers.dev` preview address is not reachable publicly, so the custom domain is the only public entry (checklist 8).
 
@@ -160,10 +176,14 @@ The Worker enables workers.dev and disables preview URLs. The historical public-
 - `worker/src/dev-edge.test.ts`: routing and namespace casing, raw path guard, Origin rewrite,
   X-Forwarded-For overwrite, auth POST allowlist and 405s, body cap (413), upstream timeout (504),
   error JSON for 401/404/409/503/530, 502 on unreachable upstream and on non-JSON 2xx, 3xx, 204, 405, forced `no-store`,
-  header allowlists, fail-closed config, and the auth rate limit (429 with `Retry-After`, per-path key, missing
-  binding 500, limiter error 503, non-auth paths unaffected). Status: `worker/src/dev-edge.test.ts` (104 tests) passed under vitest 4.1.10 in an
-  isolated scratch harness, not the repo's pnpm install, and both files pass strict TypeScript. Run `pnpm test`
-  in CI before merge. The Playwright spec `e2e-same-origin/same-origin-dev.spec.ts` was not run.
+  header allowlists, fail-closed config, and the auth rate limit: 429 with `Retry-After`, per-path key, each path
+  consulting only its own binding, independent budgets, missing binding 500 for that path only, limiter error 503,
+  non-auth paths unaffected, and a test that reads `wrangler.jsonc` and pins the limits 20/10/6 at period 60.
+  Status: `worker/src/dev-edge.test.ts` (116 tests in the whole worker suite) passed in an isolated scratch
+  vitest harness (v5.1.2), not the repo's pnpm install: `node_modules` in this checkout is empty, and the
+  pinned vitest 4.1.10 could not be installed here. A mutation that routes login to `AUTH_RATE_LIMITER` fails 8 tests.
+  Run `pnpm test` in CI before merge. The Playwright spec `e2e-same-origin/same-origin-dev.spec.ts` was not run;
+  its stub now includes the two new bindings.
 - Gateway-side evidence (platform-services at `e6b7ad4`, read-only): the registration and Kakao routes have
   `RequestRateLimiter`, and `OAuthRateLimitFailureClosedFilter` answers 503 when Redis is unavailable. `/api/v1/auth/**`
   has no limiter. In platform-infra `c48c097`, `enable_valkey` defaults to `false`
@@ -200,7 +220,7 @@ was configured in Cloudflare Builds outside the repository. Its `wrangler.jsonc`
 Cutover order:
 1. Confirm the VPC Service and private Gateway path (above).
 2. Create the Cloudflare rate-limit namespace and set `AUTH_RATE_LIMIT_NAMESPACE_ID` as a protected Cloudflare Builds
-   variable. The namespace ID is not treated as a secret: it is not a credential. The deploy script still keeps it out
+   variable. Namespaces `1002` (signup) and `1003` (login) need no build variable; they are literals in `wrangler.jsonc`. The namespace ID is not treated as a secret: it is not a credential. The deploy script still keeps it out
    of logs as a precaution. Set `DEV_GATEWAY_SERVICE_ID` (already required).
 3. Switch the build and deploy commands to `VITE_CARELOG_API_BASE_URL=/ pnpm build:client` and `pnpm deploy:dev`
    on the dev branch. Record the deploy command in use before the switch.
@@ -223,7 +243,8 @@ The rate-limit namespace and variables can stay after rollback; they are harmles
 - Confirm the Spring env-binding name for the Gateway registration allowlist and the trusted-hop count against the
   deployed chain (deploy checklist 2 and 3).
 - Confirm the VPC Service routes `GATEWAY_ORIGIN` (`http://127.0.0.1:8080` as committed) to the private Gateway listener.
-- Tune the binding limit (20 per 60 s per path) after DEV traffic is observed. The starting values are not measured.
+- Tune the binding limits (signup 6, login 10, refresh and logout 20, each per 60 s) after DEV traffic is observed.
+  The starting values are not measured.
 - Resolved: the DEV entrypoint stays `workers.dev` (`workers_dev: true`), the config in force. The earlier
   "workers_dev disabled" wording described a future custom-domain entrypoint. Checklist 8 and the rollback effect apply
   only at that switch.

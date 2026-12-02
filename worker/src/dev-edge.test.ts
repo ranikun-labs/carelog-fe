@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import {
   handleDevEdgeRequest as handleRequest,
   parseExactOrigin,
   rateLimitClientKey,
+  type AuthRateLimiter,
   type DevEdgeEnv,
 } from './dev-edge';
 
@@ -36,7 +38,36 @@ const env: DevEdgeEnv = {
   GATEWAY_ORIGIN: GATEWAY,
   PUBLIC_ORIGIN: PUBLIC,
   AUTH_RATE_LIMITER: allowAllLimiter,
+  AUTH_LOGIN_RATE_LIMITER: allowAllLimiter,
+  AUTH_SIGNUP_RATE_LIMITER: allowAllLimiter,
 };
+
+type AuthLimiterBinding =
+  | 'AUTH_RATE_LIMITER'
+  | 'AUTH_LOGIN_RATE_LIMITER'
+  | 'AUTH_SIGNUP_RATE_LIMITER';
+
+/** The binding that owns each POST auth path (worker/src/dev-edge.ts `authLimiterFor`). */
+const BINDING_FOR_PATH: Record<string, AuthLimiterBinding> = {
+  '/api/v1/auth/login': 'AUTH_LOGIN_RATE_LIMITER',
+  '/api/v1/auth/refresh': 'AUTH_RATE_LIMITER',
+  '/api/v1/auth/logout': 'AUTH_RATE_LIMITER',
+  '/api/v1/auth/carelog/registration': 'AUTH_SIGNUP_RATE_LIMITER',
+};
+
+/** The env with only the binding that owns `path` set to `limiter`; the others allow. */
+function withLimiter(path: string, limiter: AuthRateLimiter | undefined): DevEdgeEnv {
+  return { ...env, [BINDING_FOR_PATH[path]!]: limiter };
+}
+
+/** The env with every auth binding set to the same limiter. */
+function allBindings(limiter: AuthRateLimiter): Partial<DevEdgeEnv> {
+  return {
+    AUTH_RATE_LIMITER: limiter,
+    AUTH_LOGIN_RATE_LIMITER: limiter,
+    AUTH_SIGNUP_RATE_LIMITER: limiter,
+  };
+}
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -653,7 +684,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     const upstream = vi.fn();
     const response = await handleDevEdgeRequest(
       browser(path, { method: 'POST', body: '{}' }),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      withLimiter(path, limiter),
       upstream,
     );
 
@@ -674,7 +705,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
         body: '{}',
         headers: { 'cf-connecting-ip': '203.0.113.10', 'x-forwarded-for': '10.0.0.66' },
       }),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      { ...env, AUTH_LOGIN_RATE_LIMITER: limiter },
       async () => json(200, { status: 200, message: 'ok' }),
     );
 
@@ -686,7 +717,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok' }));
     await handleDevEdgeRequest(
       browser(path, { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '203.0.113.10' } }),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      withLimiter(path, limiter),
       upstream,
     );
 
@@ -710,7 +741,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
           body: '{}',
           headers: { 'cf-connecting-ip': address },
         }),
-        { ...env, AUTH_RATE_LIMITER: limiter },
+        { ...env, AUTH_LOGIN_RATE_LIMITER: limiter },
         async () => json(200, { status: 200, message: 'ok' }),
       );
     }
@@ -740,7 +771,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
             });
       const response = await handleDevEdgeRequest(
         request,
-        { ...env, AUTH_RATE_LIMITER: limiter },
+        { ...env, AUTH_LOGIN_RATE_LIMITER: limiter },
         upstream,
       );
 
@@ -759,12 +790,12 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok', data: [] }));
     const response = await handleDevEdgeRequest(
       browser('/api/v1/users/customers'),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      { ...env, ...allBindings(limiter) },
       upstream,
     );
     const rejected = await handleDevEdgeRequest(
       browser('/api/v1/auth/login', { method: 'GET' }),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      { ...env, ...allBindings(limiter) },
       upstream,
     );
 
@@ -782,7 +813,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
         headers: { origin: 'https://evil.example.test' },
         body: '{}',
       }),
-      { ...env, AUTH_RATE_LIMITER: limiter },
+      { ...env, AUTH_LOGIN_RATE_LIMITER: limiter },
       vi.fn(),
     );
 
@@ -794,7 +825,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     const upstream = vi.fn();
     const response = await handleDevEdgeRequest(
       browser(path, { method: 'POST', body: '{}' }),
-      { ...env, AUTH_RATE_LIMITER: undefined },
+      withLimiter(path, undefined),
       upstream,
     );
 
@@ -806,11 +837,16 @@ describe('DEV same-origin edge auth POST rate limit', () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it('leaves non-auth API paths working when the auth limiter binding is missing', async () => {
+  it('leaves non-auth API paths working when the auth limiter bindings are missing', async () => {
     const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok', data: [] }));
     const response = await handleDevEdgeRequest(
       browser('/api/v1/users/customers'),
-      { ...env, AUTH_RATE_LIMITER: undefined },
+      {
+        ...env,
+        AUTH_RATE_LIMITER: undefined,
+        AUTH_LOGIN_RATE_LIMITER: undefined,
+        AUTH_SIGNUP_RATE_LIMITER: undefined,
+      },
       upstream,
     );
 
@@ -824,7 +860,7 @@ describe('DEV same-origin edge auth POST rate limit', () => {
       browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
       {
         ...env,
-        AUTH_RATE_LIMITER: {
+        AUTH_LOGIN_RATE_LIMITER: {
           limit: async () => {
             throw new Error('binding unavailable');
           },
@@ -839,6 +875,106 @@ describe('DEV same-origin edge auth POST rate limit', () => {
       message: 'The rate limiter is unavailable.',
     });
     expect(upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe('DEV same-origin edge auth POST rate limit budgets', () => {
+  const AUTH_PATHS = Object.keys(BINDING_FOR_PATH);
+
+  it.each(AUTH_PATHS)('consults only the binding that owns %s', async (path) => {
+    const bindings = {
+      AUTH_RATE_LIMITER: { limit: vi.fn(async () => ({ success: true })) },
+      AUTH_LOGIN_RATE_LIMITER: { limit: vi.fn(async () => ({ success: true })) },
+      AUTH_SIGNUP_RATE_LIMITER: { limit: vi.fn(async () => ({ success: true })) },
+    };
+    await handleDevEdgeRequest(
+      browser(path, { method: 'POST', body: '{}' }),
+      { ...env, ...bindings },
+      async () => json(200, { status: 200, message: 'ok' }),
+    );
+
+    const owner = BINDING_FOR_PATH[path]!;
+    for (const name of Object.keys(bindings) as AuthLimiterBinding[]) {
+      expect(bindings[name].limit).toHaveBeenCalledTimes(name === owner ? 1 : 0);
+    }
+  });
+
+  it('keeps budgets independent: an exhausted login budget does not limit signup', async () => {
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok' }));
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/auth/carelog/registration', { method: 'POST', body: '{}' }),
+      withLimiter('/api/v1/auth/login', { limit: async () => ({ success: false }) }),
+      upstream,
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps budgets independent: an exhausted signup budget does not limit login', async () => {
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok' }));
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/auth/login', { method: 'POST', body: '{}' }),
+      withLimiter('/api/v1/auth/carelog/registration', {
+        limit: async () => ({ success: false }),
+      }),
+      upstream,
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed only for the path whose binding is missing', async () => {
+    const upstream = vi.fn(async () => json(200, { status: 200, message: 'ok' }));
+    const response = await handleDevEdgeRequest(
+      browser('/api/v1/auth/refresh', { method: 'POST', body: '{}' }),
+      { ...env, AUTH_LOGIN_RATE_LIMITER: undefined, AUTH_SIGNUP_RATE_LIMITER: undefined },
+      upstream,
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(AUTH_PATHS)('fails closed with JSON 503 for %s when its limiter throws', async (path) => {
+    const upstream = vi.fn();
+    const response = await handleDevEdgeRequest(
+      browser(path, { method: 'POST', body: '{}' }),
+      withLimiter(path, {
+        limit: async () => {
+          throw new Error('binding unavailable');
+        },
+      }),
+      upstream,
+    );
+
+    expect(response.status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe('wrangler.jsonc auth rate limit bindings', () => {
+  it('declares the per-path limits the edge expects, all on a 60 s period', async () => {
+    const source = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8');
+    // wrangler.jsonc uses full-line // comments and trailing commas; strip both before parsing.
+    const json = source
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .join('\n')
+      .replace(/,(\s*[}\]])/g, '$1');
+    const config = JSON.parse(json) as {
+      ratelimits: { name: string; simple: { limit: number; period: number } }[];
+    };
+    const limits = Object.fromEntries(
+      config.ratelimits.map((binding) => [binding.name, binding.simple]),
+    );
+
+    expect(limits).toEqual({
+      AUTH_RATE_LIMITER: { limit: 20, period: 60 },
+      AUTH_LOGIN_RATE_LIMITER: { limit: 10, period: 60 },
+      AUTH_SIGNUP_RATE_LIMITER: { limit: 6, period: 60 },
+    });
   });
 });
 

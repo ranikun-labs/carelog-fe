@@ -46,6 +46,8 @@ test('signup, password login, reload, save, reload, logout work through the same
     PUBLIC_ORIGIN: origin,
     // Permissive stub: the spec exercises the flow, not the limit. Limit behavior is unit-tested.
     AUTH_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    AUTH_LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    AUTH_SIGNUP_RATE_LIMITER: { limit: async () => ({ success: true }) },
     DEV_GATEWAY: {
       fetch: async (r) =>
         gateway.fetch(r.url, {
