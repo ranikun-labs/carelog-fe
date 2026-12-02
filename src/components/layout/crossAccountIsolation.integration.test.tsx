@@ -150,7 +150,7 @@ function renderSession(overrides: Partial<AuthPort> = {}) {
     bootstrapSession: vi.fn().mockResolvedValue({ status: 'authenticated' }),
     login: vi.fn().mockResolvedValue({ ok: true }),
     signup: vi.fn().mockResolvedValue({ ok: true }),
-    logout: vi.fn().mockResolvedValue(undefined),
+    logout: vi.fn().mockResolvedValue({ status: 'revoked' }),
     recoverSession: vi.fn().mockResolvedValue({ ok: true }),
     ...overrides,
   };
@@ -211,7 +211,7 @@ beforeEach(() => {
 });
 
 it('purges customers, events, snapshots, highlights and drafts before a pending logout settles', async () => {
-  const logout = deferred<void>();
+  const logout = deferred<{ status: 'revoked' }>();
   renderSession({ logout: () => logout.promise });
   await seedA();
   await act(async () => {
@@ -225,7 +225,7 @@ it('purges customers, events, snapshots, highlights and drafts before a pending 
   });
   expectEmpty();
   await act(async () => {
-    logout.resolve();
+    logout.resolve({ status: 'revoked' });
     await logout.promise;
   });
   expect(auth.authState.status).toBe('AUTHENTICATED');
@@ -533,6 +533,7 @@ it('binds a saved customer callback to A and checks the real B Authorization hea
     signup: async () => ({ ok: false, failure: { kind: AUTH_ERROR_KIND.UNKNOWN } }),
     logout: async () => {
       sessionStore.invalidateSession();
+      return { status: 'revoked' } as const;
     },
     recoverSession: async () => ({ ok: true }),
   };

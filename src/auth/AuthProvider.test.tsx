@@ -26,6 +26,10 @@ function Probe() {
     <div>
       <output data-auth-state>{auth.authState.status}</output>
       <output data-operation-error>{auth.operationError?.failure.kind ?? ''}</output>
+      <output data-server-session-unconfirmed>{String(auth.serverSessionUnconfirmed)}</output>
+      <button type="button" onClick={auth.dismissServerSessionNotice}>
+        dismiss notice
+      </button>
       {customerStore && eventStore ? (
         <>
           <output data-customer-count>{customerStore.customers.length}</output>
@@ -148,7 +152,7 @@ function createControlledBootstrapPort() {
     },
     login: async (): Promise<AuthCommandResult> => ({ ok: true }),
     signup: async (): Promise<AuthCommandResult> => ({ ok: true }),
-    logout: async () => undefined,
+    logout: async () => ({ status: 'revoked' }) as const,
     recoverSession: async (): Promise<AuthCommandResult> => ({ ok: true }),
   };
   return { port, bootstraps };
@@ -160,7 +164,7 @@ function createControlledRecoveryPort() {
     bootstrapSession: async () => ({ status: 'authenticated' }),
     login: async (): Promise<AuthCommandResult> => ({ ok: true }),
     signup: async (): Promise<AuthCommandResult> => ({ ok: true }),
-    logout: async () => undefined,
+    logout: async () => ({ status: 'revoked' }) as const,
     recoverSession: () => {
       const recovery = deferred<AuthCommandResult>();
       recoveries.push(recovery);
@@ -329,6 +333,51 @@ it('clears the session on logout while leaving auth ownership separate from prod
   await expectState(AUTH_STATE.AUTHENTICATED);
   screen.getByRole('button', { name: 'logout' }).click();
   await expectState(AUTH_STATE.ANONYMOUS);
+});
+
+it('keeps the user signed out and surfaces a non-blocking notice when the server session is unconfirmed', async () => {
+  const port = createInMemoryAuthPort({ bootstrap: 'authenticated', logout: 'local_only' });
+  renderProbe(port);
+  await expectState(AUTH_STATE.AUTHENTICATED);
+  expect(document.querySelector('[data-server-session-unconfirmed]')).toHaveTextContent('false');
+
+  screen.getByRole('button', { name: 'logout' }).click();
+  await expectState(AUTH_STATE.ANONYMOUS);
+  await waitFor(() =>
+    expect(document.querySelector('[data-server-session-unconfirmed]')).toHaveTextContent('true'),
+  );
+  expect(document.querySelector('[data-operation-error]')).toHaveTextContent('');
+
+  screen.getByRole('button', { name: 'dismiss notice' }).click();
+  await waitFor(() =>
+    expect(document.querySelector('[data-server-session-unconfirmed]')).toHaveTextContent('false'),
+  );
+});
+
+it('does not show the notice when the server confirms logout', async () => {
+  const port = createInMemoryAuthPort({ bootstrap: 'authenticated', logout: 'revoked' });
+  renderProbe(port);
+  await expectState(AUTH_STATE.AUTHENTICATED);
+
+  screen.getByRole('button', { name: 'logout' }).click();
+  await expectState(AUTH_STATE.ANONYMOUS);
+  expect(document.querySelector('[data-server-session-unconfirmed]')).toHaveTextContent('false');
+});
+
+it('reports the port status to the caller and treats a rejected port call as unconfirmed', async () => {
+  const base = createInMemoryAuthPort({ bootstrap: 'authenticated', logout: 'local_only' });
+  const rejecting: AuthPort = {
+    ...base,
+    logout: async () => {
+      throw new Error('transport exploded');
+    },
+  };
+  renderCapturedAuth(rejecting);
+  await expectState(AUTH_STATE.AUTHENTICATED);
+
+  await expect(capturedAuth.logout()).resolves.toEqual({ status: 'local_only' });
+  await expectState(AUTH_STATE.ANONYMOUS);
+  await waitFor(() => expect(capturedAuth.serverSessionUnconfirmed).toBe(true));
 });
 
 it('invokes logout once when the action is submitted repeatedly while pending', async () => {
@@ -531,7 +580,7 @@ it('cancels a pending login on provider unmount and rejects login calls through 
       cancelCalls += 1;
     },
     signup: async () => ({ ok: false, failure: { kind: AUTH_ERROR_KIND.UNKNOWN } }),
-    logout: async () => undefined,
+    logout: async () => ({ status: 'revoked' }) as const,
     recoverSession: async () => ({ ok: false, failure: { kind: AUTH_ERROR_KIND.UNAUTHORIZED } }),
   };
   const view = renderCapturedAuth(port);

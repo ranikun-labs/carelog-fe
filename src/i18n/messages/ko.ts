@@ -167,6 +167,10 @@ export const ko: Messages = {
       retry: '다시 시도',
       dismiss: '닫기',
     },
+    logoutNotice: {
+      title: '서버 세션 종료를 확인하지 못했습니다',
+      description: '이 기기는 로그아웃되었습니다. 다시 로그인한 뒤 로그아웃해 주세요.',
+    },
     account: {
       entry: '계정',
       title: '계정',

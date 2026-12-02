@@ -4,6 +4,7 @@ import {
   type AuthCommandResult,
   type AuthCredentialFixture,
   type AuthFailure,
+  type AuthLogoutResult,
   type AuthPort,
   type AuthSignupFixture,
 } from '@/auth/authTypes';
@@ -244,7 +245,58 @@ export function createCarelogAuthRuntime({
     invalidateSessionIfVersion: sessionStore.clearIfVersion,
   };
 
-  let logoutFlight: Promise<void> | undefined;
+  // Core's logout is an authenticated call that deletes every refresh session
+  // of the account. It needs a live access token, so an expired one is replaced
+  // through the refresh contract first.
+  const postLogout = (bearer: string): Promise<void> =>
+    createCarelogHttpClient({
+      baseUrl: apiBaseUrl,
+      fetchImpl,
+      sessionProvider: { credentials: 'omit', getAccessToken: () => bearer },
+    }).post<void>(LOGOUT_PATH);
+
+  // Resolves instead of rejecting: the caller always clears local state, and the
+  // status is the only signal left about whether the server session ended.
+  const revokeServerSession = async (
+    accessToken: string | undefined,
+    refreshToken: string | undefined,
+  ): Promise<AuthLogoutResult> => {
+    if (accessToken) {
+      try {
+        await postLogout(accessToken);
+        return { status: 'revoked' };
+      } catch (error) {
+        // Only a rejected access token falls through to refresh. A network or
+        // 5xx failure is reported as-is, without rotating the session.
+        if (!(error instanceof CarelogHttpError && error.status === 401)) {
+          return { status: 'local_only' };
+        }
+      }
+    }
+    if (!refreshToken) return { status: 'local_only' };
+
+    let tokens: CarelogTokenPair;
+    try {
+      tokens = readTokenPair(await requireClient().post<unknown>(REFRESH_PATH, { refreshToken }));
+    } catch {
+      // A 401/404 refresh does not prove the account has no server session. Core
+      // rotates refresh tokens, so another tab may hold the live successor token,
+      // and only a Bearer logout can delete every refresh session of the account.
+      // Without one here, report local_only so the user is asked to sign in and out.
+      return { status: 'local_only' };
+    }
+    // Rotation has already happened server-side, so this second logout is the only
+    // call that can end the session. If it fails, the session survives under the
+    // new refresh token that this client is about to drop.
+    try {
+      await postLogout(tokens.accessToken);
+      return { status: 'revoked' };
+    } catch {
+      return { status: 'local_only' };
+    }
+  };
+
+  let logoutFlight: Promise<AuthLogoutResult> | undefined;
   let pendingLoginVersion: number | undefined;
 
   const cancelPendingLogin = (): void => {
@@ -379,24 +431,20 @@ export function createCarelogAuthRuntime({
       };
     },
 
-    async logout(): Promise<void> {
+    async logout(): Promise<AuthLogoutResult> {
+      // Read the refresh token before the local session is dropped: once the
+      // access token has expired it is the only credential left that can revoke
+      // the server session.
+      const refreshToken = sessionStore.getRefreshToken();
       const { accessToken } = sessionStore.invalidateSession();
       if (logoutFlight) return logoutFlight;
-      if (!accessToken) return;
+      if (!accessToken && !refreshToken) return { status: 'revoked' };
 
-      const promise = (async () => {
-        const logoutClient = createCarelogHttpClient({
-          baseUrl: apiBaseUrl,
-          fetchImpl,
-          sessionProvider: {
-            credentials: 'omit',
-            getAccessToken: () => accessToken,
-          },
+      const promise = revokeServerSession(accessToken, refreshToken)
+        .catch((): AuthLogoutResult => ({ status: 'local_only' }))
+        .finally(() => {
+          if (logoutFlight === promise) logoutFlight = undefined;
         });
-        await logoutClient.post<void>(LOGOUT_PATH);
-      })().finally(() => {
-        if (logoutFlight === promise) logoutFlight = undefined;
-      });
       logoutFlight = promise;
       return promise;
     },

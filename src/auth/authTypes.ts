@@ -59,12 +59,19 @@ export type AuthBootstrapResult =
 
 export type AuthCommandResult = { ok: true } | { ok: false; failure: AuthFailure };
 
+/**
+ * `revoked`: the server confirmed the logout, or there was no session to end.
+ * `local_only`: the local session is cleared but the server logout was not
+ * confirmed, so a session may still exist on the server (the user is told).
+ */
+export type AuthLogoutResult = { status: 'revoked' } | { status: 'local_only' };
+
 export interface AuthPort {
   bootstrapSession: () => Promise<AuthBootstrapResult>;
   login: (input: AuthCredentialFixture) => Promise<AuthCommandResult>;
   cancelPendingLogin?: () => void;
   signup: (input: AuthSignupFixture) => Promise<AuthCommandResult>;
-  logout: () => Promise<void>;
+  logout: () => Promise<AuthLogoutResult>;
   recoverSession: () => Promise<AuthCommandResult>;
 }
 
@@ -111,6 +118,7 @@ export interface InMemoryAuthAdapterOptions {
   login?: InMemoryAuthCommandOutcome;
   signup?: InMemoryAuthCommandOutcome;
   recovery?: InMemoryAuthRecoveryOutcome;
+  logout?: AuthLogoutResult['status'];
   /** Test-only timing controls for exercising async auth boundaries. */
   bootstrapDelayMs?: number;
   recoveryDelayMs?: number;

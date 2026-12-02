@@ -174,6 +174,10 @@ export const en: Messages = {
       retry: 'Try again',
       dismiss: 'Dismiss',
     },
+    logoutNotice: {
+      title: 'Could not confirm the server session ended',
+      description: 'This device is signed out. Sign in again, then sign out.',
+    },
     account: {
       entry: 'Account',
       title: 'Account',

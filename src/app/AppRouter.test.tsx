@@ -613,7 +613,7 @@ describe('application router', () => {
       bootstrapSession: async () => ({ status: 'anonymous' }),
       login: async () => ({ ok: true }),
       signup: async () => ({ ok: false, failure: { kind: AUTH_ERROR_KIND.UNKNOWN } }),
-      logout: async () => undefined,
+      logout: async () => ({ status: 'revoked' }) as const,
       recoverSession: async () => ({
         ok: false,
         failure: { kind: AUTH_ERROR_KIND.UNAUTHORIZED },
