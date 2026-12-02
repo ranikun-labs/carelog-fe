@@ -1111,14 +1111,37 @@ describe('DEV same-origin edge wake of the stopped services', () => {
       expect(wake).toHaveBeenCalledTimes(1);
     });
 
-    it('wakes on a timed-out POST and gives the same unknown-outcome answer', async () => {
+    it('wakes on a timed-out POST and answers 504 with an unknown result and no Retry-After', async () => {
       const wake = stubWake();
       const response = await handleDevEdgeRequest(writeRequest(), wakeEnv, async () => {
         throw timeoutError();
       });
-      expect(response.status).toBe(502);
+      expect(response.status).toBe(504);
       expect(response.headers.get('retry-after')).toBeNull();
-      expect(await response.text()).toContain(UNKNOWN_MESSAGE_PART);
+      const text = await response.text();
+      expect(text).toContain('result is unknown');
+      expect(text).toContain('check the current state before resubmitting');
+      expect(text).not.toMatch(/retry|again/i);
+      expect(wake).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers 504 with an unknown result for a non-JSON 504 proxy page on a write', async () => {
+      const wake = stubWake();
+      const response = await handleDevEdgeRequest(writeRequest(), wakeEnv, async () => html(504));
+      expect(response.status).toBe(504);
+      expect(response.headers.get('retry-after')).toBeNull();
+      expect(await response.text()).toContain('result is unknown');
+      expect(wake).toHaveBeenCalledTimes(1);
+    });
+
+    it('a timed-out POST during the throttle window still answers 504 and sends no second wake', async () => {
+      const wake = stubWake();
+      const failing = async () => {
+        throw timeoutError();
+      };
+      await handleDevEdgeRequest(readRequest(), wakeEnv, failing);
+      const response = await handleDevEdgeRequest(writeRequest(), wakeEnv, failing);
+      expect(response.status).toBe(504);
       expect(wake).toHaveBeenCalledTimes(1);
     });
 
@@ -1171,6 +1194,21 @@ describe('DEV same-origin edge wake of the stopped services', () => {
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBeNull();
       expect(await response.json()).toEqual(body);
+      expect(wake).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('another product marker on a non-JSON 503', () => {
+    it('does not wake this product and does not treat the page as a proxy fallback', async () => {
+      const wake = stubWake();
+      const response = await handleDevEdgeRequest(readRequest(), wakeEnv, async () =>
+        new Response('<html>down</html>', {
+          status: 503,
+          headers: { 'content-type': 'text/html', 'x-ranikun-upstream-unavailable': 'finance' },
+        }),
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get('retry-after')).toBeNull();
       expect(wake).not.toHaveBeenCalled();
     });
   });
