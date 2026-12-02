@@ -6,6 +6,7 @@ import {
   handleDevEdgeRequest as handleRequest,
   parseExactOrigin,
   rateLimitClientKey,
+  type AuthRateLimiter,
   type DevEdgeEnv,
 } from './dev-edge';
 
