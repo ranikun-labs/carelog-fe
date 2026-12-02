@@ -120,6 +120,19 @@ landscape host. The app uses a single-column surface with bottom navigation on p
 and approximately 520/560 px content surfaces at tablet widths, and an adaptive-host seam for later
 desktop composition.
 
+### DEV 실환경 인증 E2E (RPL-202, 준비 단계)
+
+`e2e-real/dev-auth-guard/` 의 bash 스크립트. 합성 계정(`@example.test`)만 만들고 비밀번호·토큰·응답 본문은 출력하지 않는다.
+
+- 전제: DEV의 Gateway, Core, Carelog, Finance 4개 서비스가 모두 기동돼 있어야 한다. 실행 전 Owner 승인 필요.
+- 실행: `e2e-real/dev-auth-guard/carelog.sh --phase all`, `e2e-real/dev-auth-guard/finance.sh --phase all`
+  (`--phase ratelimit|logout|regression`, `--dry-run`, `--help`). 필요 도구: `curl`, `jq`, `openssl`.
+- 결과: 단계·메서드·경로·HTTP 코드·요약·UTC 시각을 TSV로 `${XDG_STATE_HOME:-~/.local/state}/rpl202-e2e/`에 남긴다(`RPL202_RESULT_DIR`로 변경).
+- 기대 결과: 가입 7번째·로그인 11번째 요청이 429(Worker 6/60 s, 10/60 s). 로그아웃 후 이전 refresh 토큰은 401 또는 404.
+  회귀 흐름은 가입→저장→refresh 후 재조회→타 계정 GET/PATCH 차단 순서로 PASS.
+- 429 뒤에는 Retry-After(없으면 60 s)만큼 기다린다. 한도 창이 남아 있는 상태에서 다시 돌리면 첫 단계부터 429가 날 수 있다.
+- 첫 실행에서 503/504가 보일 수 있다(콜드 스타트). 스크립트는 GET 원점 확인만 재시도한다. POST는 결과가 불확실할 수 있어 재시도하지 않는다.
+
 ## Design Foundation
 
 Visual tokens follow Ranikun Labs Design Foundation v1.0.0 (Carelog Teal, Compact). Shared UI in
