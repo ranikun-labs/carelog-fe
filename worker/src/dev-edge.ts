@@ -361,13 +361,29 @@ async function checkAuthRateLimit(
 }
 
 const WAKE_TIMEOUT_MS = 2_500;
-/** Retry-After for "starting". The wake Lambda's 202 means ECS accepted the start, not that it is healthy. */
-const WAKE_RETRY_AFTER_SECONDS = 30;
+/**
+ * Minimum gap between two wake calls from this Worker isolate. Each Worker wakes only its own product,
+ * so one timestamp is enough. A caller that keeps failing cannot turn every request into a wake call.
+ */
+const WAKE_THROTTLE_MS = 30_000;
+const READ_RETRY_AFTER_SECONDS = 30;
+/** Set by the platform Gateway on a 503 when the routed product has no reachable instance. Value: product name. */
+const UPSTREAM_UNAVAILABLE_HEADER = 'x-ranikun-upstream-unavailable';
+
+/** What the wake call did, for logs only. `accepted` (202) means ECS accepted the start, not that the service is up. */
+type WakeOutcome = 'accepted' | 'rejected' | 'failed' | 'throttled';
 
 interface WakeConfig {
   url: string;
   secret: string;
   service: string;
+}
+
+let lastWakeAttemptAt: number | undefined;
+
+/** Test hook: clears the wake throttle between tests. Not used by the Worker at runtime. */
+export function resetWakeThrottleForTests(): void {
+  lastWakeAttemptAt = undefined;
 }
 
 /** The wake settings when all three are present and the URL is HTTPS without credentials, otherwise null. */
@@ -397,14 +413,25 @@ async function signWakeRequest(secret: string, timestamp: string, body: string):
   return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Logs the wake result: product, outcome and HTTP status only. Never the URL, key or error text. */
+function observeWake(service: string, outcome: WakeOutcome, status?: number): void {
+  console.info(JSON.stringify({ event: 'dev-edge.wake', service, outcome, status: status ?? null }));
+}
+
 /**
- * Asks the wake Lambda to start this Worker's services. Best effort: it never throws and never changes
- * the answer to the browser. A failed wake is retried by the next request that finds the upstream down.
+ * Asks the wake Lambda to start this Worker's product. Best effort: it never throws and never changes the
+ * browser answer. Throttled to one attempt per WAKE_THROTTLE_MS per isolate.
  */
-async function requestWake(config: WakeConfig): Promise<void> {
+async function requestWake(config: WakeConfig): Promise<WakeOutcome> {
+  const now = Date.now();
+  if (lastWakeAttemptAt !== undefined && now - lastWakeAttemptAt < WAKE_THROTTLE_MS) {
+    observeWake(config.service, 'throttled');
+    return 'throttled';
+  }
+  lastWakeAttemptAt = now;
   try {
     const body = JSON.stringify({ service: config.service });
-    const timestamp = String(Math.floor(Date.now() / 1000));
+    const timestamp = String(Math.floor(now / 1000));
     const signature = await signWakeRequest(config.secret, timestamp, body);
     const response = await fetch(config.url, {
       method: 'POST',
@@ -418,21 +445,42 @@ async function requestWake(config: WakeConfig): Promise<void> {
       signal: AbortSignal.timeout(WAKE_TIMEOUT_MS),
     });
     void response.body?.cancel();
+    const outcome: WakeOutcome =
+      response.status === 202 ? 'accepted' : response.status === 401 ? 'rejected' : 'failed';
+    observeWake(config.service, outcome, response.status);
+    return outcome;
   } catch {
-    // Deliberately silent: no URL, key or error detail is logged or returned.
+    observeWake(config.service, 'failed');
+    return 'failed';
   }
 }
 
-/** Methods that are safe to answer with "retry": a timed-out POST may already have run upstream. */
 function isRetrySafeMethod(method: string): boolean {
   return method === 'GET' || method === 'HEAD';
 }
 
-/** Browser answer while the services start. The client retries after Retry-After. */
-function startingResponse(): Response {
-  return jsonResponse(503, 'The Carelog DEV server is starting. Retry shortly.', {
-    'retry-after': String(WAKE_RETRY_AFTER_SECONDS),
-  });
+/** True when the upstream answer means this Worker's product is down: the Gateway's marker, or a proxy page. */
+function isUpstreamDown(upstream: Response, product: string): boolean {
+  if (upstream.status !== 503 && upstream.status !== 504) return false;
+  const marker = upstream.headers.get(UPSTREAM_UNAVAILABLE_HEADER);
+  if (upstream.status === 503 && marker !== null && marker.trim().toLowerCase() === product) return true;
+  return !isJsonContentType(upstream.headers.get('content-type') ?? '');
+}
+
+/**
+ * Browser answer when the product is down and wake is configured. A read may retry after Retry-After.
+ * A write's outcome is unknown (it may have run before the failure), so it is never told to retry.
+ */
+function unavailableResponse(method: string): Response {
+  if (isRetrySafeMethod(method)) {
+    return jsonResponse(503, 'The Carelog DEV server is not available right now. Retry shortly.', {
+      'retry-after': String(READ_RETRY_AFTER_SECONDS),
+    });
+  }
+  return jsonResponse(
+    502,
+    'The Carelog DEV server was unavailable while this request was sent. Its outcome is unknown: check the current state before resubmitting.',
+  );
 }
 
 /**
@@ -547,26 +595,21 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
       }),
     );
   } catch (error) {
-    const timedOut = isTimeoutError(error);
     if (wake) {
       await requestWake(wake);
-      // A timed-out POST may already have run upstream, so it keeps its 504 instead of "retry".
-      if (!timedOut || isRetrySafeMethod(request.method)) return startingResponse();
+      return unavailableResponse(request.method);
     }
-    if (timedOut) {
+    if (isTimeoutError(error)) {
       return jsonResponse(504, 'The Carelog API did not respond in time.');
     }
     return jsonResponse(502, 'The Carelog API is unavailable.');
   }
-  // A 503/504 from a proxy (HTML or other non-JSON) means the services are down. A JSON 503 is the
-  // Gateway answering (for example "registration pending") and passes through unchanged.
-  const status = upstream.status;
-  const proxyPage = !isJsonContentType(upstream.headers.get('content-type') ?? '');
-  if (wake && proxyPage && (status === 503 || status === 504)) {
+  // A 503 with the Gateway's product marker, or a non-JSON 503/504 from a proxy, means this product is down.
+  // A plain JSON 503 from the Gateway is an answer and passes through unchanged.
+  if (wake && isUpstreamDown(upstream, wake.service)) {
     void upstream.body?.cancel();
     await requestWake(wake);
-    if (status === 503 || isRetrySafeMethod(request.method)) return startingResponse();
-    return jsonResponse(504, messageForStatus(504));
+    return unavailableResponse(request.method);
   }
   return toEdgeResponse(upstream);
 }
