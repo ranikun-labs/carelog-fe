@@ -244,6 +244,45 @@ export function createCarelogAuthRuntime({
     invalidateSessionIfVersion: sessionStore.clearIfVersion,
   };
 
+  // Core's logout is an authenticated call that deletes every refresh session
+  // of the account. It needs a live access token, so an expired one is replaced
+  // through the refresh contract first.
+  const postLogout = (bearer: string): Promise<void> =>
+    createCarelogHttpClient({
+      baseUrl: apiBaseUrl,
+      fetchImpl,
+      sessionProvider: { credentials: 'omit', getAccessToken: () => bearer },
+    }).post<void>(LOGOUT_PATH);
+
+  const revokeServerSession = async (
+    accessToken: string | undefined,
+    refreshToken: string | undefined,
+  ): Promise<void> => {
+    if (accessToken) {
+      try {
+        await postLogout(accessToken);
+        return;
+      } catch (error) {
+        // Only a rejected access token falls through to refresh. A network or
+        // 5xx failure is reported as-is, without rotating the session.
+        if (!(error instanceof CarelogHttpError && error.status === 401)) throw error;
+      }
+    }
+    if (!refreshToken) return;
+
+    let tokens: CarelogTokenPair;
+    try {
+      tokens = readTokenPair(await requireClient().post<unknown>(REFRESH_PATH, { refreshToken }));
+    } catch (error) {
+      // The refresh credential is terminal, so the server session is already gone.
+      if (error instanceof CarelogHttpError && (error.status === 401 || error.status === 404)) {
+        return;
+      }
+      throw error;
+    }
+    await postLogout(tokens.accessToken);
+  };
+
   let logoutFlight: Promise<void> | undefined;
   let pendingLoginVersion: number | undefined;
 
@@ -380,21 +419,15 @@ export function createCarelogAuthRuntime({
     },
 
     async logout(): Promise<void> {
+      // Read the refresh token before the local session is dropped: once the
+      // access token has expired it is the only credential left that can revoke
+      // the server session.
+      const refreshToken = sessionStore.getRefreshToken();
       const { accessToken } = sessionStore.invalidateSession();
       if (logoutFlight) return logoutFlight;
-      if (!accessToken) return;
+      if (!accessToken && !refreshToken) return;
 
-      const promise = (async () => {
-        const logoutClient = createCarelogHttpClient({
-          baseUrl: apiBaseUrl,
-          fetchImpl,
-          sessionProvider: {
-            credentials: 'omit',
-            getAccessToken: () => accessToken,
-          },
-        });
-        await logoutClient.post<void>(LOGOUT_PATH);
-      })().finally(() => {
+      const promise = revokeServerSession(accessToken, refreshToken).finally(() => {
         if (logoutFlight === promise) logoutFlight = undefined;
       });
       logoutFlight = promise;
