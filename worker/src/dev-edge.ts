@@ -23,6 +23,15 @@ export interface DevEdgeEnv {
   AUTH_LOGIN_RATE_LIMITER?: AuthRateLimiter;
   /** Carelog registration (6 per 60 s). */
   AUTH_SIGNUP_RATE_LIMITER?: AuthRateLimiter;
+  /**
+   * DEV wake Function URL (platform-infra environments/dev/ecs-wake). Secret. Optional: unset or
+   * malformed means no wake, and the edge answers as it did before wake support existed.
+   */
+  WAKE_URL?: string;
+  /** HMAC key shared with the wake Lambda (Secrets Manager ranikun/dev/ecs-wake/hmac). Secret. */
+  WAKE_HMAC_SECRET?: string;
+  /** The one service this Worker wakes, from the wake allow-list (here: carelog). */
+  WAKE_SERVICE?: string;
 }
 
 export interface AuthRateLimiter {
@@ -351,6 +360,81 @@ async function checkAuthRateLimit(
   });
 }
 
+const WAKE_TIMEOUT_MS = 2_500;
+/** Retry-After for "starting". The wake Lambda's 202 means ECS accepted the start, not that it is healthy. */
+const WAKE_RETRY_AFTER_SECONDS = 30;
+
+interface WakeConfig {
+  url: string;
+  secret: string;
+  service: string;
+}
+
+/** The wake settings when all three are present and the URL is HTTPS without credentials, otherwise null. */
+function wakeConfigOf(env: DevEdgeEnv): WakeConfig | null {
+  if (!env.WAKE_URL || !env.WAKE_HMAC_SECRET || !env.WAKE_SERVICE) return null;
+  let url: URL;
+  try {
+    url = new URL(env.WAKE_URL.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  return { url: url.toString(), secret: env.WAKE_HMAC_SECRET, service: env.WAKE_SERVICE };
+}
+
+/** HMAC-SHA256 over "<timestamp>.<raw body>", lowercase hex. Same contract as wake.py. */
+async function signWakeRequest(secret: string, timestamp: string, body: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, encoder.encode(`${timestamp}.${body}`));
+  return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Asks the wake Lambda to start this Worker's services. Best effort: it never throws and never changes
+ * the answer to the browser. A failed wake is retried by the next request that finds the upstream down.
+ */
+async function requestWake(config: WakeConfig): Promise<void> {
+  try {
+    const body = JSON.stringify({ service: config.service });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = await signWakeRequest(config.secret, timestamp, body);
+    const response = await fetch(config.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-wake-timestamp': timestamp,
+        'x-wake-signature': signature,
+      },
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(WAKE_TIMEOUT_MS),
+    });
+    void response.body?.cancel();
+  } catch {
+    // Deliberately silent: no URL, key or error detail is logged or returned.
+  }
+}
+
+/** Methods that are safe to answer with "retry": a timed-out POST may already have run upstream. */
+function isRetrySafeMethod(method: string): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
+/** Browser answer while the services start. The client retries after Retry-After. */
+function startingResponse(): Response {
+  return jsonResponse(503, 'The Carelog DEV server is starting. Retry shortly.', {
+    'retry-after': String(WAKE_RETRY_AFTER_SECONDS),
+  });
+}
+
 /**
  * Routes one request. API traffic can only use the DEV_GATEWAY VPC service binding.
  */
@@ -450,6 +534,7 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
     body = read;
   }
 
+  const wake = wakeConfigOf(env);
   let upstream: Response;
   try {
     upstream = await env.DEV_GATEWAY!.fetch(
@@ -462,10 +547,26 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
       }),
     );
   } catch (error) {
-    if (isTimeoutError(error)) {
+    const timedOut = isTimeoutError(error);
+    if (wake) {
+      await requestWake(wake);
+      // A timed-out POST may already have run upstream, so it keeps its 504 instead of "retry".
+      if (!timedOut || isRetrySafeMethod(request.method)) return startingResponse();
+    }
+    if (timedOut) {
       return jsonResponse(504, 'The Carelog API did not respond in time.');
     }
     return jsonResponse(502, 'The Carelog API is unavailable.');
+  }
+  // A 503/504 from a proxy (HTML or other non-JSON) means the services are down. A JSON 503 is the
+  // Gateway answering (for example "registration pending") and passes through unchanged.
+  const status = upstream.status;
+  const proxyPage = !isJsonContentType(upstream.headers.get('content-type') ?? '');
+  if (wake && proxyPage && (status === 503 || status === 504)) {
+    void upstream.body?.cancel();
+    await requestWake(wake);
+    if (status === 503 || isRetrySafeMethod(request.method)) return startingResponse();
+    return jsonResponse(504, messageForStatus(504));
   }
   return toEdgeResponse(upstream);
 }
