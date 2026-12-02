@@ -60,9 +60,9 @@ export type AuthBootstrapResult =
 export type AuthCommandResult = { ok: true } | { ok: false; failure: AuthFailure };
 
 /**
- * `revoked`: the server session is confirmed ended (or was already gone).
- * `local_only`: the local session is cleared but the server revoke could not be
- * confirmed, so a session may still exist on the server.
+ * `revoked`: the server confirmed the logout, or there was no session to end.
+ * `local_only`: the local session is cleared but the server logout was not
+ * confirmed, so a session may still exist on the server (the user is told).
  */
 export type AuthLogoutResult = { status: 'revoked' } | { status: 'local_only' };
 

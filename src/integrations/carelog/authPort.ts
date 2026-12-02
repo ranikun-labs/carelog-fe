@@ -278,13 +278,11 @@ export function createCarelogAuthRuntime({
     let tokens: CarelogTokenPair;
     try {
       tokens = readTokenPair(await requireClient().post<unknown>(REFRESH_PATH, { refreshToken }));
-    } catch (error) {
-      // The refresh credential is terminal, so the server session is already gone.
-      // Note: a stale token can also mean another tab rotated it; this branch
-      // does not distinguish that case from a deleted session.
-      if (error instanceof CarelogHttpError && (error.status === 401 || error.status === 404)) {
-        return { status: 'revoked' };
-      }
+    } catch {
+      // A 401/404 refresh does not prove the account has no server session. Core
+      // rotates refresh tokens, so another tab may hold the live successor token,
+      // and only a Bearer logout can delete every refresh session of the account.
+      // Without one here, report local_only so the user is asked to sign in and out.
       return { status: 'local_only' };
     }
     // Rotation has already happened server-side, so this second logout is the only

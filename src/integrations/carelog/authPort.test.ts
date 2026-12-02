@@ -282,8 +282,9 @@ describe('Carelog Production AuthPort', () => {
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
 
-  it('regression: a refresh credential rotated by another tab ends locally without a rejection', async () => {
+  it('regression: a refresh credential rotated by another tab reports local_only, not revoked', async () => {
     // Another tab rotated this tab's refresh token, so Core no longer finds it (404).
+    // The other tab's session may still be live, so this must not read as revoked.
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/logout')) return response(401, null);
@@ -294,7 +295,7 @@ describe('Carelog Production AuthPort', () => {
     setTokens(sessionStore, 'access-expired', 'refresh-rotated-elsewhere');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'revoked' });
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
     expect(runtime.sessionProvider.getAccessToken?.()).toBeUndefined();
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
@@ -335,7 +336,7 @@ describe('Carelog Production AuthPort', () => {
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
 
-  it('reports revoked without a second logout when the refresh credential is already gone', async () => {
+  it('reports local_only without a second logout when the refresh credential is already gone', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/logout')) return response(401, null);
@@ -346,7 +347,7 @@ describe('Carelog Production AuthPort', () => {
     setTokens(sessionStore, 'access-expired', 'refresh-dead');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'revoked' });
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
 
     expect(fetchImpl.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual([
       '/api/v1/auth/logout',
