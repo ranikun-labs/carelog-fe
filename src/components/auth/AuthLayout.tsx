@@ -1,5 +1,6 @@
 import { Link, Outlet } from 'react-router';
 
+import { LogoutServerSessionNotice } from '@/components/auth/AuthStatusSurface';
 import { buildAuthEntryPath } from '@/constants/routes';
 import { useAppLocale } from '@/i18n/AppLocaleProvider';
 import { useTranslation } from '@/i18n/I18nContext';
@@ -33,6 +34,7 @@ export function AuthLayout() {
       </header>
       <main className="mx-auto flex min-h-[calc(100dvh-80px)] w-full max-w-[560px] items-center px-5 py-8 sm:px-8">
         <div className="w-full min-w-0">
+          <LogoutServerSessionNotice />
           <Outlet />
         </div>
       </main>

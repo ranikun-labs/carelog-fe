@@ -156,6 +156,7 @@ export interface Messages {
       retry: string;
       dismiss: string;
     };
+    logoutNotice: { title: string; description: string };
     account: { entry: string; title: string; description: string; logout: string };
   };
   carelog: {

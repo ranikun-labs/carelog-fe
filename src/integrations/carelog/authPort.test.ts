@@ -235,13 +235,66 @@ describe('Carelog Production AuthPort', () => {
     expect(runtime.sessionStore.getRefreshToken()).toBeUndefined();
   });
 
-  it('fails closed when logout cannot reach the API', async () => {
+  it('fails closed when logout cannot reach the API and reports the server session as unconfirmed', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
     const sessionStore = createCarelogAuthSessionStore();
     setTokens(sessionStore, 'access-one', 'refresh-one');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).rejects.toMatchObject({ name: 'CarelogNetworkError' });
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
+    expect(runtime.sessionProvider.getAccessToken?.()).toBeUndefined();
+    expect(sessionStore.getRefreshToken()).toBeUndefined();
+  });
+
+  it('reports revoked once the server confirms logout', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(204));
+    const sessionStore = createCarelogAuthSessionStore();
+    setTokens(sessionStore, 'access-live', 'refresh-live');
+    const runtime = runtimeWith(fetchImpl, sessionStore);
+
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'revoked' });
+  });
+
+  it('regression: reports local_only when the logout after a refresh rotation fails', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/logout')) {
+        const bearer = (init?.headers as Record<string, string>).Authorization;
+        return bearer === 'Bearer access-fresh' ? response(503, null) : response(401, null);
+      }
+      if (url.endsWith('/api/v1/auth/refresh')) {
+        return response(200, { accessToken: 'access-fresh', refreshToken: 'refresh-rotated' });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    const sessionStore = createCarelogAuthSessionStore();
+    setTokens(sessionStore, 'access-expired', 'refresh-live');
+    const runtime = runtimeWith(fetchImpl, sessionStore);
+
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
+
+    expect(fetchImpl.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual([
+      '/api/v1/auth/logout',
+      '/api/v1/auth/refresh',
+      '/api/v1/auth/logout',
+    ]);
+    expect(runtime.sessionProvider.getAccessToken?.()).toBeUndefined();
+    expect(sessionStore.getRefreshToken()).toBeUndefined();
+  });
+
+  it('regression: a refresh credential rotated by another tab ends locally without a rejection', async () => {
+    // Another tab rotated this tab's refresh token, so Core no longer finds it (404).
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/logout')) return response(401, null);
+      if (url.endsWith('/api/v1/auth/refresh')) return response(404, null);
+      throw new Error(`unexpected ${url}`);
+    });
+    const sessionStore = createCarelogAuthSessionStore();
+    setTokens(sessionStore, 'access-expired', 'refresh-rotated-elsewhere');
+    const runtime = runtimeWith(fetchImpl, sessionStore);
+
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'revoked' });
     expect(runtime.sessionProvider.getAccessToken?.()).toBeUndefined();
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
@@ -282,7 +335,7 @@ describe('Carelog Production AuthPort', () => {
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
 
-  it('clears local state without a second logout when the refresh credential is already gone', async () => {
+  it('reports revoked without a second logout when the refresh credential is already gone', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/logout')) return response(401, null);
@@ -293,7 +346,7 @@ describe('Carelog Production AuthPort', () => {
     setTokens(sessionStore, 'access-expired', 'refresh-dead');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).resolves.toBeUndefined();
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'revoked' });
 
     expect(fetchImpl.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual([
       '/api/v1/auth/logout',
@@ -302,7 +355,7 @@ describe('Carelog Production AuthPort', () => {
     expect(sessionStore.getRefreshToken()).toBeUndefined();
   });
 
-  it('reports a network failure during expired-session revocation and still clears local state', async () => {
+  it('reports local_only for a network failure during expired-session revocation and still clears local state', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/logout')) return response(401, null);
@@ -312,7 +365,7 @@ describe('Carelog Production AuthPort', () => {
     setTokens(sessionStore, 'access-expired', 'refresh-live');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).rejects.toMatchObject({ name: 'CarelogNetworkError' });
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
 
     expect(runtime.sessionProvider.getAccessToken?.()).toBeUndefined();
     expect(sessionStore.getRefreshToken()).toBeUndefined();
@@ -325,7 +378,7 @@ describe('Carelog Production AuthPort', () => {
     setTokens(sessionStore, 'access-live', 'refresh-live');
     const runtime = runtimeWith(fetchImpl, sessionStore);
 
-    await expect(runtime.authPort.logout()).rejects.toMatchObject({ status: 503 });
+    await expect(runtime.authPort.logout()).resolves.toEqual({ status: 'local_only' });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(String(fetchImpl.mock.calls[0]?.[0])).toContain('/api/v1/auth/logout');

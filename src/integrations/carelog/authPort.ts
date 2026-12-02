@@ -4,6 +4,7 @@ import {
   type AuthCommandResult,
   type AuthCredentialFixture,
   type AuthFailure,
+  type AuthLogoutResult,
   type AuthPort,
   type AuthSignupFixture,
 } from '@/auth/authTypes';
@@ -254,36 +255,50 @@ export function createCarelogAuthRuntime({
       sessionProvider: { credentials: 'omit', getAccessToken: () => bearer },
     }).post<void>(LOGOUT_PATH);
 
+  // Resolves instead of rejecting: the caller always clears local state, and the
+  // status is the only signal left about whether the server session ended.
   const revokeServerSession = async (
     accessToken: string | undefined,
     refreshToken: string | undefined,
-  ): Promise<void> => {
+  ): Promise<AuthLogoutResult> => {
     if (accessToken) {
       try {
         await postLogout(accessToken);
-        return;
+        return { status: 'revoked' };
       } catch (error) {
         // Only a rejected access token falls through to refresh. A network or
         // 5xx failure is reported as-is, without rotating the session.
-        if (!(error instanceof CarelogHttpError && error.status === 401)) throw error;
+        if (!(error instanceof CarelogHttpError && error.status === 401)) {
+          return { status: 'local_only' };
+        }
       }
     }
-    if (!refreshToken) return;
+    if (!refreshToken) return { status: 'local_only' };
 
     let tokens: CarelogTokenPair;
     try {
       tokens = readTokenPair(await requireClient().post<unknown>(REFRESH_PATH, { refreshToken }));
     } catch (error) {
       // The refresh credential is terminal, so the server session is already gone.
+      // Note: a stale token can also mean another tab rotated it; this branch
+      // does not distinguish that case from a deleted session.
       if (error instanceof CarelogHttpError && (error.status === 401 || error.status === 404)) {
-        return;
+        return { status: 'revoked' };
       }
-      throw error;
+      return { status: 'local_only' };
     }
-    await postLogout(tokens.accessToken);
+    // Rotation has already happened server-side, so this second logout is the only
+    // call that can end the session. If it fails, the session survives under the
+    // new refresh token that this client is about to drop.
+    try {
+      await postLogout(tokens.accessToken);
+      return { status: 'revoked' };
+    } catch {
+      return { status: 'local_only' };
+    }
   };
 
-  let logoutFlight: Promise<void> | undefined;
+  let logoutFlight: Promise<AuthLogoutResult> | undefined;
   let pendingLoginVersion: number | undefined;
 
   const cancelPendingLogin = (): void => {
@@ -418,18 +433,20 @@ export function createCarelogAuthRuntime({
       };
     },
 
-    async logout(): Promise<void> {
+    async logout(): Promise<AuthLogoutResult> {
       // Read the refresh token before the local session is dropped: once the
       // access token has expired it is the only credential left that can revoke
       // the server session.
       const refreshToken = sessionStore.getRefreshToken();
       const { accessToken } = sessionStore.invalidateSession();
       if (logoutFlight) return logoutFlight;
-      if (!accessToken && !refreshToken) return;
+      if (!accessToken && !refreshToken) return { status: 'revoked' };
 
-      const promise = revokeServerSession(accessToken, refreshToken).finally(() => {
-        if (logoutFlight === promise) logoutFlight = undefined;
-      });
+      const promise = revokeServerSession(accessToken, refreshToken)
+        .catch((): AuthLogoutResult => ({ status: 'local_only' }))
+        .finally(() => {
+          if (logoutFlight === promise) logoutFlight = undefined;
+        });
       logoutFlight = promise;
       return promise;
     },
