@@ -459,23 +459,33 @@ function isRetrySafeMethod(method: string): boolean {
   return method === 'GET' || method === 'HEAD';
 }
 
-/** True when the upstream answer means this Worker's product is down: the Gateway's marker, or a proxy page. */
+/**
+ * True when the upstream answer means this Worker's product is down. A Gateway marker decides by product match
+ * (another product's marker never triggers this wake). Without a marker, a non-JSON 503/504 is a proxy page.
+ */
 function isUpstreamDown(upstream: Response, product: string): boolean {
   if (upstream.status !== 503 && upstream.status !== 504) return false;
   const marker = upstream.headers.get(UPSTREAM_UNAVAILABLE_HEADER);
-  if (upstream.status === 503 && marker !== null && marker.trim().toLowerCase() === product) return true;
+  if (marker !== null) return upstream.status === 503 && marker.trim().toLowerCase() === product;
   return !isJsonContentType(upstream.headers.get('content-type') ?? '');
 }
 
 /**
  * Browser answer when the product is down and wake is configured. A read may retry after Retry-After.
- * A write's outcome is unknown (it may have run before the failure), so it is never told to retry.
+ * A write's outcome is unknown (it may have run before the failure), so it is never told to retry:
+ * a timed-out write gets 504 and any other failed write gets 502, both with "check before resubmitting".
  */
-function unavailableResponse(method: string): Response {
+function unavailableResponse(method: string, timedOut: boolean): Response {
   if (isRetrySafeMethod(method)) {
     return jsonResponse(503, 'The Carelog DEV server is not available right now. Retry shortly.', {
       'retry-after': String(READ_RETRY_AFTER_SECONDS),
     });
+  }
+  if (timedOut) {
+    return jsonResponse(
+      504,
+      'The Carelog DEV server did not respond in time. The result is unknown: check the current state before resubmitting.',
+    );
   }
   return jsonResponse(
     502,
@@ -595,9 +605,10 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
       }),
     );
   } catch (error) {
+    const timedOut = isTimeoutError(error);
     if (wake) {
       await requestWake(wake);
-      return unavailableResponse(request.method);
+      return unavailableResponse(request.method, timedOut);
     }
     if (isTimeoutError(error)) {
       return jsonResponse(504, 'The Carelog API did not respond in time.');
@@ -609,7 +620,7 @@ export async function handleDevEdgeRequest(request: Request, env: DevEdgeEnv): P
   if (wake && isUpstreamDown(upstream, wake.service)) {
     void upstream.body?.cancel();
     await requestWake(wake);
-    return unavailableResponse(request.method);
+    return unavailableResponse(request.method, upstream.status === 504);
   }
   return toEdgeResponse(upstream);
 }
