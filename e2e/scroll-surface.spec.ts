@@ -33,7 +33,7 @@ test('the active application surface owns the scroll marker', async ({ page }) =
 // marker is present because there is no inner scrolling surface to mark.
 test('keeps the master marker when the selected detail has no scroll surface', async ({ page }) => {
   await page.goto('/app/customers/does-not-exist');
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
   const host = page.locator('[data-adaptive-host]');
   const mode = await host.getAttribute('data-adaptive-mode');
   if (mode === 'two-pane') {

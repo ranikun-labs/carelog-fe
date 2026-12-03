@@ -76,7 +76,7 @@ describe('CustomersPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('아직 고객이 없습니다')).toBeVisible();
+    expect(screen.getByText('아직 고객이 없어요')).toBeVisible();
     const cta = screen.getByRole('link', { name: '첫 고객 추가' });
     expect(cta).toHaveAttribute('href', '/app/customers/new');
     expect(cta).toHaveClass('bg-primary', 'min-h-[54px]');

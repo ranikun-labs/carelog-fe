@@ -87,7 +87,7 @@ test('Customer Detail Upcoming resolves to the real planned Event Detail route',
 
   await expect(page).toHaveURL('/app/events/followup-tenant-1');
   await expect(page.getByRole('heading', { name: '계약 갱신 여부 재확인' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toHaveCount(0);
   await expect(page.locator('[data-event-detail]')).toHaveAttribute('data-event-status', 'PLANNED');
   await expect(
     page.locator('[data-event-detail] [data-slot="badge"]').filter({ hasText: '예정' }),
@@ -109,7 +109,7 @@ test('Customer Detail History resolves to the real occurred Event Detail route',
 
   await expect(page).toHaveURL('/app/events/event-tenant-transitioned');
   await expect(page.getByRole('heading', { name: '계약 갱신 상담' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toHaveCount(0);
   await expect(page.locator('[data-event-detail]')).toHaveAttribute(
     'data-event-status',
     'OCCURRED',

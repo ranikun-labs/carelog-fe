@@ -473,7 +473,7 @@ it('preserves the production login form and its error when credentials are rejec
   fireEvent.change(account, { target: { value: 'synthetic-invalid' } });
   fireEvent.change(secret, { target: { value: 'synthetic-test' } });
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('계정 정보를 확인할 수 없습니다');
+  expect(await screen.findByRole('alert')).toHaveTextContent('계정 정보를 확인할 수 없어요');
   expect(account).toHaveValue('synthetic-invalid');
   expect(secret).toHaveValue('synthetic-test');
   expect(customerPort.list).not.toHaveBeenCalled();

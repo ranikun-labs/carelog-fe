@@ -29,7 +29,7 @@ import {
   buildAppEventDetailPath,
 } from '@/constants/routes';
 import type { CustomerEvent } from '@/domain/customerEvent';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { buildVisibleScheduleRange } from '@/integrations/carelog/timeRange';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
@@ -380,7 +380,7 @@ export function SchedulePage({
         </header>
 
         {/* 고정 영역: "+ 일정"·정리 필요 안내·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
-        <div data-schedule-sticky className="bg-surface sticky top-0 z-20">
+        <div data-schedule-sticky className="bg-page sticky top-0 z-20">
           <div className="flex items-center gap-2 px-4 pt-2 md:px-6">
             {showOverdueCue ? (
               <OverdueCue count={overdueEvents.length} onSelect={jumpToLatestOverdue} />
@@ -418,7 +418,7 @@ export function SchedulePage({
             title={t('schedule.errorTitle')}
             description={
               eventStore?.error
-                ? t(getCarelogMessageKey(eventStore.error))
+                ? t(getCarelogLoadMessageKey(eventStore.error))
                 : t('schedule.errorDescription')
             }
             action={
@@ -432,7 +432,7 @@ export function SchedulePage({
             }
           />
         ) : hasNoCustomers ? (
-          <div className="bg-inset rounded-card mx-4 mt-4 md:mx-6">
+          <div className="bg-card rounded-card mx-4 mt-4 md:mx-6">
             <EmptyState
               title={t('schedule.emptyCustomersTitle')}
               description={t('schedule.emptyCustomersDescription')}
@@ -449,7 +449,7 @@ export function SchedulePage({
             />
           </div>
         ) : sourceEvents.length === 0 ? (
-          <div className="bg-inset rounded-card mx-4 mt-4 md:mx-6">
+          <div className="bg-card rounded-card mx-4 mt-4 md:mx-6">
             <EmptyState
               title={t('schedule.emptyTitle')}
               description={t('schedule.emptyDescription')}

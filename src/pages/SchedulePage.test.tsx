@@ -255,18 +255,18 @@ describe('SchedulePage', () => {
 
   it('separates empty and error states while keeping the navigation baseline', () => {
     const { unmount } = renderPage({ events: [], customers });
-    expect(screen.getByText('아직 일정이 없습니다')).toBeVisible();
+    expect(screen.getByText('아직 일정이 없어요')).toBeVisible();
     expect(screen.getByRole('link', { name: '고객 보기' })).toHaveAttribute(
       'href',
       '/app/customers',
     );
-    expect(screen.queryByText('일정을 불러오지 못했습니다')).not.toBeInTheDocument();
+    expect(screen.queryByText('일정을 불러오지 못했어요')).not.toBeInTheDocument();
     unmount();
 
     renderPage({ loadState: 'error' });
-    expect(screen.getByText('일정을 불러오지 못했습니다')).toBeVisible();
+    expect(screen.getByText('일정을 불러오지 못했어요')).toBeVisible();
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeVisible();
-    expect(screen.queryByText('아직 일정이 없습니다')).not.toBeInTheDocument();
+    expect(screen.queryByText('아직 일정이 없어요')).not.toBeInTheDocument();
   });
 
   it('routes Customer=0 to the first-customer flow instead of the event-empty contract', () => {
@@ -276,7 +276,7 @@ describe('SchedulePage', () => {
     const firstCustomerCta = screen.getByRole('link', { name: '첫 고객 추가' });
     expect(firstCustomerCta).toHaveAttribute('href', '/app/customers/new');
     expect(firstCustomerCta).toHaveClass('bg-primary', 'min-h-(--control-h)');
-    expect(screen.queryByText('아직 일정이 없습니다')).not.toBeInTheDocument();
+    expect(screen.queryByText('아직 일정이 없어요')).not.toBeInTheDocument();
   });
 
   it('opens Event Detail from a row and Customer Detail from the customer target', () => {

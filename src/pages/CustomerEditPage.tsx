@@ -11,7 +11,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { AdaptiveSurface } from '@/components/layout/adaptiveHostContext';
 import { buildAppCustomerDetailPath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { AppNotFoundPage } from '@/pages/AppNotFoundPage';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
@@ -58,7 +58,7 @@ export function CustomerEditPage() {
     if (customerStore.error) {
       return (
         <div role="alert" className="p-6">
-          {t(getCarelogMessageKey(customerStore.error))}
+          {t(getCarelogLoadMessageKey(customerStore.error))}
         </div>
       );
     }

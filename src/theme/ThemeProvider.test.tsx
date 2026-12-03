@@ -91,6 +91,6 @@ describe('ThemeProvider + SettingsPage display mode', () => {
 
   it('describes only what happens (device-local storage, no account sync claim)', () => {
     renderSettings();
-    expect(screen.getByText('앱 언어와 화면 모드는 이 기기에 저장됩니다.')).toBeInTheDocument();
+    expect(screen.getByText('앱 언어와 화면 모드는 이 기기에 저장돼요.')).toBeInTheDocument();
   });
 });

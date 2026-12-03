@@ -206,5 +206,5 @@ for (const { scenarioName, customerName, expectedTimelineLabels } of customerSce
 
 test('unknown customer id renders the app not-found surface', async ({ page }) => {
   await page.goto('/app/customers/does-not-exist');
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
 });

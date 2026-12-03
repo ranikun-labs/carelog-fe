@@ -71,7 +71,7 @@ export function CustomerUpcoming({
         {...(ready && !primaryEvent ? { 'data-customer-upcoming-empty': '' } : {})}
         className={cn(
           'flex flex-col gap-3',
-          ready && 'bg-inset rounded-card mt-2',
+          ready && 'bg-card rounded-card mt-2',
           hasPrimary ? 'relative py-4 pr-4 pl-5' : ready ? 'p-4' : '',
         )}
       >

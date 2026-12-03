@@ -24,10 +24,10 @@ export function AppShellFrame() {
 
   return (
     // Safe Area: 상·좌우(노치·상태바·가로 회전)는 셸이, 하단은 폰=BottomNavigation / 태블릿=여기서 처리.
-    // 패딩 면은 content와 같은 surface로 칠해 가장자리에 page 색 띠가 생기지 않게 한다.
+    // 패딩 면은 content와 같은 바탕(page)으로 칠해 가장자리에 page 색 띠가 생기지 않게 한다.
     <div
       data-app-shell
-      className="bg-surface flex h-dvh w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pb-[env(safe-area-inset-bottom)]"
+      className="bg-page flex h-dvh w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pb-[env(safe-area-inset-bottom)]"
     >
       {auth?.operationError ? (
         <AuthOperationErrorSurface
@@ -47,7 +47,7 @@ export function AppShellFrame() {
           <SideNavigationRail />
           <div
             data-app-content
-            className="bg-surface flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+            className="bg-page flex h-full min-w-0 flex-1 flex-col overflow-hidden"
           >
             <AdaptiveHost />
             <BottomNavigation />

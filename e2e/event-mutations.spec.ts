@@ -165,7 +165,7 @@ test('PLANNED create resolves the same Event through Customer, Schedule, and Det
 
   await upcoming.click();
   await expect(page).toHaveURL(`/app/events/${eventId}`);
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toHaveCount(0);
   await expect(page.locator('[data-event-detail]')).toHaveAttribute('data-event-status', 'PLANNED');
   await expect(
     page.locator(`[data-event-detail] time[datetime="2026-08-12T09:00:00+09:00"]`),
@@ -201,7 +201,7 @@ test('immediate OCCURRED create projects one unscheduled Event across Customer, 
 
   await historyItem.getByRole('link').click();
   await expect(page).toHaveURL(`/app/events/${eventId}`);
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toHaveCount(0);
   await expect(page.locator('[data-event-detail]')).toHaveAttribute(
     'data-event-status',
     'OCCURRED',

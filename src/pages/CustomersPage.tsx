@@ -14,7 +14,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { buildAppCustomerCreatePath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@ranikun-labs/react-ui';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 
 export function CustomersPage() {
@@ -78,7 +78,7 @@ export function CustomersPage() {
             className="mt-6"
             title={
               customerStore.error
-                ? t(getCarelogMessageKey(customerStore.error))
+                ? t(getCarelogLoadMessageKey(customerStore.error))
                 : t('carelog.unknown')
             }
             action={

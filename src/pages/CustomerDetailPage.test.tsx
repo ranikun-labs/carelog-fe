@@ -74,7 +74,7 @@ describe('CustomerDetailPage', () => {
 
   it('renders the app not-found surface for an unknown customer id', () => {
     renderAt('does-not-exist');
-    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
     expect(screen.queryByText('does-not-exist')).not.toBeInTheDocument();
   });
 
@@ -87,11 +87,11 @@ describe('CustomerDetailPage', () => {
     expect(screen.getByTestId('customer-memo-copy')).toHaveClass('line-clamp-3');
   });
 
-  it('uses inset faces without borders and keeps the workspace as text, with no dark button', () => {
+  it('uses card faces without borders and keeps the workspace as text, with no dark button', () => {
     renderAt(landlordTenantScenario.customer.id, { memo: '짧은 메모' });
     const container = document.body;
 
-    expect(screen.getByTestId('customer-memo-copy')).toHaveClass('bg-inset', 'rounded-inset');
+    expect(screen.getByTestId('customer-memo-copy')).toHaveClass('bg-card', 'rounded-inset');
     expect(container.querySelector('[data-slot="badge"][class*="bg-brand-subtle"]')).toBeNull();
     expect(screen.getByText(landlordTenantScenario.workspace.name).tagName).toBe('P');
     expect(container.querySelector('[data-add-event]')).not.toHaveClass('bg-primary');
