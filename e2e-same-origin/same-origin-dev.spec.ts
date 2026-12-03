@@ -192,7 +192,7 @@ test('signup, password login, reload, save, reload, logout work through the same
   await page.locator('[data-auth-field="account"]').fill(account);
   await page.locator('[data-auth-field="secret"]').fill('wrong-password-1');
   await page.getByRole('button', { name: '로그인', exact: true }).click();
-  await expect(page.locator('[role="alert"]')).toContainText('계정 정보를 확인할 수 없습니다');
+  await expect(page.locator('[role="alert"]')).toContainText('계정 정보를 확인할 수 없어요');
   await expect(page.locator('[data-app-shell]')).toHaveCount(0);
 
   // Every Gateway call the page made was a same-origin relative call through the edge.
