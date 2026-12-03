@@ -29,7 +29,7 @@ import {
   buildAppEventDetailPath,
 } from '@/constants/routes';
 import type { CustomerEvent } from '@/domain/customerEvent';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { buildVisibleScheduleRange } from '@/integrations/carelog/timeRange';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
@@ -418,7 +418,7 @@ export function SchedulePage({
             title={t('schedule.errorTitle')}
             description={
               eventStore?.error
-                ? t(getCarelogMessageKey(eventStore.error))
+                ? t(getCarelogLoadMessageKey(eventStore.error))
                 : t('schedule.errorDescription')
             }
             action={

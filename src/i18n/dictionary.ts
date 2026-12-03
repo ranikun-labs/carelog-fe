@@ -168,6 +168,8 @@ export interface Messages {
     server: string;
     network: string;
     protocol: string;
+    loadNetwork: string;
+    loadProtocol: string;
     configuration: string;
     unknown: string;
   };

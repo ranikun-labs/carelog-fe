@@ -27,6 +27,8 @@ export type CarelogMessageKey =
   | 'carelog.server'
   | 'carelog.network'
   | 'carelog.protocol'
+  | 'carelog.loadNetwork'
+  | 'carelog.loadProtocol'
   | 'carelog.configuration'
   | 'carelog.unknown';
 
@@ -63,6 +65,7 @@ export function toAuthFailure(error: unknown): AuthFailure | undefined {
   return undefined;
 }
 
+/** 저장·동작 실패용. 네트워크·응답 오류는 결과가 확정되지 않았을 수 있어 "저장 결과 확인" 문구를 쓴다. */
 export function getCarelogMessageKey(error: unknown): CarelogMessageKey {
   switch (classifyCarelogError(error)) {
     case 'VALIDATION':
@@ -85,5 +88,17 @@ export function getCarelogMessageKey(error: unknown): CarelogMessageKey {
       return 'carelog.configuration';
     case 'UNKNOWN':
       return 'carelog.unknown';
+  }
+}
+
+/** 조회 실패용. 저장 결과와 무관하므로 "불러오지 못했어요" 문구를 쓴다. 나머지 코드는 저장용과 같다. */
+export function getCarelogLoadMessageKey(error: unknown): CarelogMessageKey {
+  switch (classifyCarelogError(error)) {
+    case 'NETWORK':
+      return 'carelog.loadNetwork';
+    case 'PROTOCOL':
+      return 'carelog.loadProtocol';
+    default:
+      return getCarelogMessageKey(error);
   }
 }

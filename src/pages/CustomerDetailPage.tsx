@@ -27,7 +27,7 @@ import {
 } from '@/constants/routes';
 import type { AssistantNavigationState } from '@/assistant/assistantTypes';
 import type { CustomerEvent } from '@/domain/customerEvent';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { useTranslation } from '@/i18n/I18nContext';
 import { AppNotFoundPage } from '@/pages/AppNotFoundPage';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
@@ -165,7 +165,7 @@ export function CustomerDetailPage({
       );
     }
     if (customerStore.error) {
-      return <ErrorState title={t(getCarelogMessageKey(customerStore.error))} />;
+      return <ErrorState title={t(getCarelogLoadMessageKey(customerStore.error))} />;
     }
     return <AppNotFoundPage />;
   }
@@ -358,7 +358,7 @@ export function CustomerDetailPage({
             <div className="bg-card rounded-inset mt-8 space-y-3 p-4">
               <p role="alert" className="type-body text-danger font-semibold break-keep">
                 {eventStore?.detailError
-                  ? t(getCarelogMessageKey(eventStore.detailError))
+                  ? t(getCarelogLoadMessageKey(eventStore.detailError))
                   : t('schedule.errorDescription')}
               </p>
               {snapshot ? (
