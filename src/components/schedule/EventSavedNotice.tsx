@@ -11,9 +11,9 @@ import {
 } from '@/state/EventStoreContext';
 
 const NOTICE_VISIBLE_MS = 6000;
-// 디자인 시스템 v1.1 §1.6·§1.7: 떠 있는 알림은 폰에서 하단 메뉴 위 space-8, 넓은 화면에서 화면 아래 space-16에 둔다.
-// 폰 하단 메뉴 높이는 BottomNavigation에서 min-h-14(56) + border-t(1) = 57px. 메뉴가 바뀌면 아래 bottom 클래스도 바꾼다.
-// bottom 클래스는 Tailwind가 소스에서 읽도록 문자열 그대로 쓴다(변수로 조립하면 생성되지 않는다).
+// 디자인 시스템 v1.1 §1.6·§1.7: 떠 있는 알림은 폰에서 하단 메뉴 바로 위 space-8, 넓은 화면에서 화면 아래 space-16에 둔다.
+// 폰의 아래 기준은 실제 메뉴 요소의 윗선이다(높이를 상수로 두지 않는다). 메뉴가 안 보이면(넓은 화면) CSS 기본값을 쓴다.
+const SPACE_8_PX = 8;
 const PAGE_GUTTER_PX = 16; // layout-page-gutter (Compact)
 const WIDE_SCREEN_MIN_PX = 768; // md
 const WIDE_NOTICE_MAX_WIDTH_PX = 360; // §1.7 넓은 화면 최대 폭
@@ -29,22 +29,35 @@ function isExpired(notice: SavedNoticeRequest): boolean {
   return Date.now() - notice.createdAt >= SAVED_NOTICE_MAX_AGE_MS;
 }
 
-type NoticeBox = { left: number; width: number };
+const NOTICE_OWNER_SELECTOR = '[data-adaptive-pane], [data-adaptive-main], [data-app-content]';
+
+type NoticeBox = { left: number; width: number; bottom: number | null };
+
+function sameBox(a: NoticeBox | null | undefined, b: NoticeBox | null): boolean {
+  if (a === undefined) return false;
+  if (a === null || b === null) return a === b;
+  return a.left === b.left && a.width === b.width && a.bottom === b.bottom;
+}
 
 /**
- * 알림이 속한 칸(두 칸이면 행동이 일어난 칸, 한 칸이면 본문 영역)의 가로 범위를 잰다.
- * 폭은 칸 폭 − 2×페이지 여백, 넓은 화면에서는 최대 360. 가운데 맞춤.
+ * 알림의 가로 범위와 폰의 아래 기준을 잰다.
+ * - 칸: 알림이 들어 있는 칸(두 칸이면 행동이 일어난 칸, 한 칸이면 본문 영역)을 그 순간 다시 찾는다.
+ *   폭은 칸 폭 − 2×페이지 여백, 넓은 화면에서는 최대 360, 가운데 맞춤.
+ * - 하단 메뉴(폰에서만 보임): 실제 윗선에서 space-8 위. 메뉴 높이를 가정하지 않는다.
  */
-function measureNoticeBox(anchor: HTMLElement | null): NoticeBox | null {
-  const owner = anchor?.closest<HTMLElement>(
-    '[data-adaptive-pane], [data-adaptive-main], [data-app-content]',
-  );
+function measureNoticeBox(container: HTMLElement | null): NoticeBox | null {
+  const owner = container?.closest<HTMLElement>(NOTICE_OWNER_SELECTOR);
   if (!owner) return null;
   const rect = owner.getBoundingClientRect();
   const available = rect.width - PAGE_GUTTER_PX * 2;
   const isWide = window.innerWidth >= WIDE_SCREEN_MIN_PX;
   const width = Math.max(0, isWide ? Math.min(available, WIDE_NOTICE_MAX_WIDTH_PX) : available);
-  return { left: rect.left + (rect.width - width) / 2, width };
+  const nav = document.querySelector<HTMLElement>('[data-bottom-navigation]');
+  const navVisible = nav !== null && nav.getClientRects().length > 0;
+  const bottom = navVisible
+    ? document.documentElement.clientHeight - nav.getBoundingClientRect().top + SPACE_8_PX
+    : null;
+  return { left: rect.left + (rect.width - width) / 2, width, bottom };
 }
 
 /**
@@ -110,13 +123,32 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
     return () => window.clearTimeout(timeoutId);
   }, [shown]);
 
-  // 알림이 뜰 때 칸 범위를 잰다(보이기 직전이라 첫 프레임부터 맞다). 창 크기가 바뀌면 다시 잰다.
+  // 알림이 보이는 동안 칸과 레이아웃의 변화를 따라간다. 칸 크기가 바뀌면 ResizeObserver가, 칸이 바뀌어 창 크기는 그대로인
+  // 경우(두 칸이 닫히는 경우 등)는 DOM 변경을 보는 MutationObserver가 알린다. 같은 값이면 다시 그리지 않는다.
   useLayoutEffect(() => {
     if (!shown) return;
-    const update = () => setBox(measureNoticeBox(containerRef.current));
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    let observedOwner: Element | null = null;
+    // jsdom 등 ResizeObserver가 없는 환경에서는 DOM 변경 관찰만 쓴다(브라우저는 둘 다 쓴다).
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure());
+    const measure = () => {
+      const next = measureNoticeBox(containerRef.current);
+      setBox((previous) => (sameBox(previous, next) ? previous : next));
+      const owner = containerRef.current?.closest(NOTICE_OWNER_SELECTOR) ?? null;
+      if (owner !== observedOwner) {
+        if (observedOwner) resizeObserver?.unobserve(observedOwner);
+        if (owner) resizeObserver?.observe(owner);
+        observedOwner = owner;
+      }
+    };
+    resizeObserver?.observe(document.documentElement);
+    const mutationObserver = new MutationObserver(measure);
+    mutationObserver.observe(document.body, { subtree: true, childList: true, attributes: true });
+    measure();
+    return () => {
+      resizeObserver?.disconnect();
+      mutationObserver.disconnect();
+    };
   }, [shown]);
 
   // 컨테이너는 높이 0이라 본문 흐름을 밀지 않는다. 문장은 fixed로 떠서 본문 위에 놓이고 클릭은 통과한다.
@@ -126,12 +158,20 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
       {shown ? (
         <p
           key={shown.seq}
-          style={box ? { left: box.left, width: box.width } : undefined}
+          style={
+            box
+              ? {
+                  left: box.left,
+                  width: box.width,
+                  ...(box.bottom !== null ? { bottom: box.bottom } : {}),
+                }
+              : undefined
+          }
           className={cn(
             'bg-surface-overlay text-foreground type-body rounded-inset shadow-overlay pointer-events-none fixed z-30 flex items-center gap-2 px-4 py-3 font-semibold break-keep',
             box ? null : 'inset-x-4',
-            // 폰: 57(하단 메뉴) + 8(space-8). 넓은 화면: 16(space-16). 둘 다 안전 영역을 더한다.
-            'bottom-[calc(65px+env(safe-area-inset-bottom))] md:bottom-[calc(16px+env(safe-area-inset-bottom))]',
+            // 기본(넓은 화면, 또는 측정 전): 화면 아래 space-16 + 안전 영역. 폰은 위 style.bottom(메뉴 윗선 기준)이 이긴다.
+            'bottom-[calc(16px+env(safe-area-inset-bottom))]',
           )}
         >
           <CircleCheck aria-hidden="true" className="text-success size-5 shrink-0" />

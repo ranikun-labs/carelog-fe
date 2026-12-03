@@ -141,18 +141,9 @@ export function EventForm({
   useEffect(() => {
     const notice = errorRef.current;
     if (!displayedError || !notice) return;
-    // 입력 중인 칸이 입력이나 배너 등장으로 가려졌으면 알림보다 먼저 그 칸을 보이게 한다.
-    // 좁은 화면(393x320)에서는 칸과 알림이 함께 들어가지 않는 경우가 있고, 이때 알림을 위로 스크롤하면
-    // 방금 Enter를 누른 칸이 화면 밖으로 밀려난다. 칸이 우선이고, 알림은 상단 배너가 같이 알린다.
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (focused && !isFullyVisible(focused)) {
-      focused.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    if (isFullyVisible(notice)) return;
-    notice.scrollIntoView({ block: 'nearest' });
-    // 알림을 보이게 하느라 입력칸이 밀려 나갔으면 다시 보이게 한다.
-    if (focused && !isFullyVisible(focused)) focused.scrollIntoView({ block: 'nearest' });
+    // 알림이 이미 보이면 아무것도 하지 않는다. 안 보이면 한 번만 스크롤해 보이게 한다. 알림 위치와 입력칸 포커스는 바꾸지 않는다.
+    // 좁은 화면(393x320)에서 입력칸과 알림이 함께 들어가지 않으면 알림을 우선한다(입력칸은 밀려 나갈 수 있다).
+    if (!isFullyVisible(notice)) notice.scrollIntoView({ block: 'nearest' });
   }, [displayedError]);
   const remoteSaving = Boolean(session && saveKey && session.isSaving(saveKey));
   const saving = isSubmitting || remoteSaving;
