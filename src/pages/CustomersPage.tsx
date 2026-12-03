@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
@@ -17,6 +18,7 @@ import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 
 export function CustomersPage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const adaptiveHost = useOptionalAdaptiveHost();
   const customerStore = useCustomerStore();
@@ -44,7 +46,7 @@ export function CustomersPage() {
       ref={scrollSurfaceRef}
       majorSurface="customer-list"
       data-customers-page
-      data-scroll-surface
+      data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
       data-root-scroll-surface="customers-list"
       className="h-full min-h-full overflow-y-auto p-4 pt-8 md:p-6 md:pt-10"
     >

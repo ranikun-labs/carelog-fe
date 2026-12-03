@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -72,6 +73,7 @@ export function SchedulePage({
   loadState,
   onRetry,
 }: SchedulePageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -362,7 +364,7 @@ export function SchedulePage({
       ref={scrollSurfaceRef}
       majorSurface="schedule"
       data-schedule-page
-      data-scroll-surface
+      data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
       data-root-scroll-surface="schedule"
       className="h-full min-h-full overflow-y-auto"
     >
