@@ -33,7 +33,7 @@
     },
   ],
   "vars": {
-    "UPSTREAM_TIMEOUT_MS": "10000",
+    "UPSTREAM_TIMEOUT_MS": "30000",
     "PUBLIC_ORIGIN": "https://carelog-fe-dev.ranikunlabs.workers.dev",
     "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
     // Wake target for this Worker. WAKE_URL and WAKE_HMAC_SECRET are Worker secrets (wrangler secret put), never committed.
