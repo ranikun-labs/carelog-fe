@@ -20,3 +20,9 @@ if (typeof window !== 'undefined') {
     configurable: true,
   });
 }
+
+// jsdom does not implement layout-driven scrolling. Components call scrollIntoView to bring a
+// notice into view; the real placement is covered by e2e/rpl-254-overlay-occlusion.spec.ts.
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => undefined;
+}

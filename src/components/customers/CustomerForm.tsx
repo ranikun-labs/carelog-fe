@@ -69,6 +69,11 @@ export function CustomerForm({
   const session = useOptionalSaveSession();
   const saveRecord = session && saveKey ? session.saveRecordFor(saveKey) : null;
   const displayedError = error ?? (saveRecord?.status === 'failed' ? saveRecord.message : null);
+  // 실패 문구가 스크롤 영역 밖(상단 배너가 줄인 영역 아래)에 생기면 보이는 자리로 가져온다. EventForm과 같은 규칙.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (displayedError) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [displayedError]);
   const [nameRequiredError, setNameRequiredError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const remoteSaving = Boolean(session && saveKey && session.isSaving(saveKey));
@@ -249,9 +254,11 @@ export function CustomerForm({
         </div>
 
         {displayedError ? (
-          <Notice tone="danger" className="mt-4" data-customer-form-error>
-            {displayedError}
-          </Notice>
+          <div ref={errorRef} className="mt-4">
+            <Notice tone="danger" data-customer-form-error>
+              {displayedError}
+            </Notice>
+          </div>
         ) : null}
 
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

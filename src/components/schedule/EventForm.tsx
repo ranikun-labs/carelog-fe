@@ -124,6 +124,12 @@ export function EventForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const recordError = saveRecord?.status === 'failed' ? saveRecord.message : null;
   const displayedError = error ?? recordError;
+  // 실패 문구는 폼 아래쪽에 생기는데, 상단 배너가 뜨면 스크롤 영역이 줄어 보이지 않는 곳에 놓일 수 있다.
+  // 새 문구가 생기면 스크롤 영역 안에서 보이는 자리로 가져온다.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (displayedError) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [displayedError]);
   const remoteSaving = Boolean(session && saveKey && session.isSaving(saveKey));
   const saving = isSubmitting || remoteSaving;
   const submitLockRef = useRef(false);
@@ -421,9 +427,11 @@ export function EventForm({
         </div>
 
         {displayedError ? (
-          <Notice tone="danger" className="mt-4" data-event-form-error>
-            {displayedError}
-          </Notice>
+          <div ref={errorRef} className="mt-4">
+            <Notice tone="danger" data-event-form-error>
+              {displayedError}
+            </Notice>
+          </div>
         ) : null}
 
         <div

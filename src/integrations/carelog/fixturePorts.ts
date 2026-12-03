@@ -1,3 +1,5 @@
+import { readTestInitialization } from '@/app/testBootstrap';
+import { CarelogHttpError, CarelogNetworkError } from '@/integrations/carelog/errors';
 import type { CustomerEvent } from '@/domain/customerEvent';
 import {
   buildCreatedCustomer,
@@ -65,6 +67,9 @@ export function createFixtureCustomerEventPort(
       return event;
     },
     create: async (input: CustomerEventCreationInput) => {
+      const failure = readTestInitialization()?.eventCreateFailure;
+      if (failure === 'NETWORK') throw new CarelogNetworkError('test: network failure');
+      if (failure === 'SERVER') throw new CarelogHttpError(503);
       const event = buildCreatedCustomerEvent(
         createCustomerEventId(events),
         input as EventCreationInput,

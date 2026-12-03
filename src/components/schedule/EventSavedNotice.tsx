@@ -39,9 +39,15 @@ function isExpired(notice: SavedNoticeRequest): boolean {
 export function EventSavedNotice({
   className,
   customerId,
+  inFlow = false,
 }: {
   className?: string;
   customerId?: string;
+  /**
+   * true면 문장이 아래 내용을 밀어 내린다(겹치지 않음). 기본(false)은 아래 내용 위에 겹쳐 보인다.
+   * 고객 상세는 바로 아래 "다음 일정" 제목을 가리지 않도록 true를 쓴다. 일정 화면은 행을 밀지 않으려고 기본값을 둔다.
+   */
+  inFlow?: boolean;
 }) {
   const { locale, t } = useTranslation();
   const store = useOptionalEventStore();
@@ -90,14 +96,16 @@ export function EventSavedNotice({
   }, [shown]);
 
   return (
-    // 컨테이너는 높이 0이다. 문장은 아래로 겹쳐 보이고(absolute) 클릭은 통과한다(pointer-events-none).
+    // 기본(inFlow=false): 컨테이너는 높이 0이다. 문장은 아래로 겹쳐 보이고(absolute) 클릭은 통과한다(pointer-events-none).
+    // inFlow=true: 컨테이너가 흐름에 들어가 문장이 보일 때 아래 내용을 민다.
     // 그래서 저장 직후 고정 영역이나 일정 행을 밀지 않는다. 밀면 방금 누른 자리의 행이 바뀌어 잘못 선택된다.
-    <div role="status" data-event-saved-notice className="relative h-0">
+    <div role="status" data-event-saved-notice className={inFlow ? undefined : 'relative h-0'}>
       {shown ? (
         <p
           key={shown.seq}
           className={cn(
-            'bg-success-bg text-success rounded-inset type-label pointer-events-none absolute inset-x-0 top-full z-30 px-3 py-2 break-keep',
+            'bg-success-bg text-success rounded-inset type-label pointer-events-none px-3 py-2 break-keep',
+            inFlow ? 'block' : 'absolute inset-x-0 top-full z-30',
             className,
           )}
         >
