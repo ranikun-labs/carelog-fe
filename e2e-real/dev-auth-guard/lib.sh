@@ -1,30 +1,53 @@
 #!/usr/bin/env bash
-# RPL-202 실환경 E2E 공용 헬퍼. 직접 실행하지 않고 carelog.sh / finance.sh 가 source 한다.
+# RPL-202 DEV 실환경 E2E 공용 헬퍼. 직접 실행하지 않는다. carelog.sh / finance.sh 가 source 한다.
 #
-# 계약
-# - 합성 계정(@example.test)만 만든다. 비밀번호·토큰·응답 본문은 출력하지 않는다.
-# - 결과는 TSV 로 남긴다: step / method / path / http_code / summary / timestamp_utc
-# - 단언이 하나라도 깨지면 즉시 non-zero 로 종료한다.
+# 판정 규칙 (전역):
+#   PASS 는 긍정 증거가 있을 때만 기록한다.
+#   예상 밖 상태, JSON 파싱 실패, 전송 실패(000), 5xx 는 PASS 가 될 수 없다.
+#   측정 중 000/502/503/504 는 INVALID(측정 무효)로 기록하고 그 점검을 중단한다(집계하지 않음).
+#   그 밖의 예상 밖 상태는 FAIL.
+# 종료 코드: 0 전부 PASS, 1 FAIL, 2 사용법·도구 오류, 3 INVALID(측정 무효)
+#
+# 보안: 토큰·비밀번호는 stdout/TSV 에 쓰지 않는다. 응답 본문(토큰 포함 가능)은 0700 임시 디렉터리에만
+#       두고 EXIT/INT/TERM/HUP 에서 덮어쓴 뒤 삭제한다. 인증 헤더는 파일(-H @file)로 넘긴다.
 
-RPL202_RESULT_DIR="${RPL202_RESULT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/rpl202-e2e}"
-CURL_MAX_TIME="${CURL_MAX_TIME:-30}"
-READY_ATTEMPTS="${READY_ATTEMPTS:-12}"
-READY_INTERVAL_SECONDS="${READY_INTERVAL_SECONDS:-15}"
-# 429 뒤 고정 창(60 s)이 풀리기를 기다리는 시간. 기본은 서버가 준 Retry-After 값이다.
-WINDOW_WAIT_OVERRIDE="${RPL202_WINDOW_WAIT_SECONDS:-}"
+RESULT_DIR="${RPL202_RESULT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/rpl202-e2e}"
+CURL_MAX_TIME=30
+READY_MAX_ATTEMPTS=24        # 24 x 15 s = 6 min 상한
+READY_INTERVAL_SECONDS=15
+WINDOW_SECONDS=61            # 60 s 고정 창이 확실히 풀리도록 한 번 기다린다
+PACE_SECONDS=0.7             # Gateway 한도 재충전 속도 이상으로 간격을 둬 Gateway 429 가 먼저 나지 않게 한다
 
-WORK_DIR="$(mktemp -d)"
+RUN_ID=""
+PREFIX=""
+ORIGIN=""
 TSV_FILE=""
 REQ_CODE=""
 REQ_BODY=""
 REQ_HEADERS=""
 
-cleanup() { rm -rf "$WORK_DIR"; }
-trap cleanup EXIT
+WORK_DIR="$(mktemp -d)"
+chmod 700 "$WORK_DIR"
+
+cleanup() {
+  local f
+  if [[ -n "${WORK_DIR:-}" && -d "$WORK_DIR" ]]; then
+    while IFS= read -r -d '' f; do
+      shred -u -- "$f" 2>/dev/null || rm -f -- "$f"
+    done < <(find "$WORK_DIR" -type f -print0)
+    rm -rf -- "${WORK_DIR:?}"
+  fi
+}
+trap cleanup EXIT INT TERM HUP
 
 fail_exit() {
   echo "FAIL: $*" >&2
   exit 1
+}
+
+invalid_exit() {
+  echo "INVALID(측정 무효): $*" >&2
+  exit 3
 }
 
 require_tools() {
@@ -37,10 +60,16 @@ require_tools() {
   done
 }
 
-init_tsv() {
-  mkdir -p "$RPL202_RESULT_DIR"
-  TSV_FILE="$RPL202_RESULT_DIR/rpl202-$1-$(date -u +%Y%m%dT%H%M%SZ).tsv"
+# start_run ORIGIN_URL RESULT_NAME : RUN_ID 를 만들고 TSV 를 연다.
+start_run() {
+  ORIGIN="$1"
+  RUN_ID="$(date -u +%Y%m%dt%H%M%Sz)-$(openssl rand -hex 3)"   # 소문자(이메일 기준)
+  PREFIX="e2e-rpl202-$RUN_ID"
+  mkdir -p "$RESULT_DIR"
+  TSV_FILE="$RESULT_DIR/rpl202-$2-$RUN_ID.tsv"
   printf 'step\tmethod\tpath\thttp_code\tsummary\ttimestamp_utc\n' >"$TSV_FILE"
+  echo "RUN_ID: $RUN_ID"
+  echo "접두어(DEV에 남는 합성 데이터): $PREFIX"
   echo "결과 TSV: $TSV_FILE"
 }
 
@@ -52,118 +81,130 @@ record() {
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$TSV_FILE"
 }
 
-# assert_code STEP METHOD PATH CODE "EXPECTED..." SUMMARY
-assert_code() {
-  local step="$1" method="$2" path="$3" code="$4" expected="$5" summary="$6"
-  if [[ " $expected " == *" $code "* ]]; then
-    record "$step" "$method" "$path" "$code" "PASS: $summary"
-  else
-    record "$step" "$method" "$path" "$code" "FAIL: $summary (기대 $expected)"
-    fail_exit "$step ($method $path) HTTP $code, 기대 $expected"
-  fi
-}
-
-# assert_2xx STEP METHOD PATH CODE SUMMARY
-assert_2xx() {
-  local step="$1" method="$2" path="$3" code="$4" summary="$5"
-  if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
-    record "$step" "$method" "$path" "$code" "PASS: $summary"
-  else
-    record "$step" "$method" "$path" "$code" "FAIL: $summary (2xx 기대)"
-    fail_exit "$step ($method $path) HTTP $code, 2xx 기대"
-  fi
-}
-
-# assert_true STEP METHOD PATH CODE CONDITION_RESULT(0|1) SUMMARY
-assert_true() {
-  local step="$1" method="$2" path="$3" code="$4" ok="$5" summary="$6"
-  if [[ "$ok" == "0" ]]; then
-    record "$step" "$method" "$path" "$code" "PASS: $summary"
-  else
-    record "$step" "$method" "$path" "$code" "FAIL: $summary"
-    fail_exit "$step: $summary"
-  fi
-}
-
-# req METHOD PATH NAME [curl args...]
-# 결과: REQ_CODE, REQ_BODY(파일), REQ_HEADERS(파일). 호출한 쪽이 base URL 을 정한다.
+# req METHOD PATH NAME [curl 인자...]  -> REQ_CODE, REQ_BODY, REQ_HEADERS
+# 모든 요청에 공개 Origin 을 보낸다(Worker 는 쓰기 요청에 정확한 Origin 을 요구한다).
 req() {
   local method="$1" path="$2" name="$3"
   shift 3
   REQ_BODY="$WORK_DIR/$name.body"
   REQ_HEADERS="$WORK_DIR/$name.headers"
-  REQ_CODE="$(curl -sS -X "$method" -o "$REQ_BODY" -D "$REQ_HEADERS" \
-    -w '%{http_code}' --max-time "$CURL_MAX_TIME" "$@" "$ORIGIN$path" 2>/dev/null)" \
-    || REQ_CODE="000"
+  REQ_CODE="$(curl -sS -X "$method" -H "Origin: $ORIGIN" \
+    -o "$REQ_BODY" -D "$REQ_HEADERS" -w '%{http_code}' \
+    --max-time "$CURL_MAX_TIME" "$@" "$ORIGIN$path" 2>/dev/null)" || REQ_CODE="000"
   [[ -n "$REQ_CODE" ]] || REQ_CODE="000"
 }
 
-# 응답 헤더 값(소문자 이름). 없으면 빈 문자열.
-header_value() {
-  tr -d '\r' <"$REQ_HEADERS" | awk -F': ' -v h="$1" 'tolower($1) == h { v = $2 } END { print v }'
+# expect STEP METHOD PATH "EXPECTED" SUMMARY  (EXPECTED 에 2xx 를 쓰면 모든 2xx 를 허용)
+expect() {
+  local step="$1" method="$2" path="$3" expected="$4" summary="$5"
+  if [[ "$expected" == "2xx" && "$REQ_CODE" =~ ^2[0-9][0-9]$ ]]; then
+    record "$step" "$method" "$path" "$REQ_CODE" "PASS: $summary"
+    return 0
+  fi
+  case " $expected " in
+    *" $REQ_CODE "*)
+      record "$step" "$method" "$path" "$REQ_CODE" "PASS: $summary"
+      return 0
+      ;;
+  esac
+  case "$REQ_CODE" in
+    000 | 502 | 503 | 504)
+      record "$step" "$method" "$path" "$REQ_CODE" "INVALID: $summary (측정 중 $REQ_CODE)"
+      invalid_exit "$step ($method $path) HTTP $REQ_CODE"
+      ;;
+  esac
+  record "$step" "$method" "$path" "$REQ_CODE" "FAIL: $summary (기대 $expected)"
+  fail_exit "$step ($method $path) HTTP $REQ_CODE, 기대 $expected"
 }
 
-# Bearer 헤더를 파일로 만든다(argv 에 토큰이 노출되지 않게). 경로를 stdout 으로 낸다.
-auth_header_file() {
-  local file="$WORK_DIR/auth-$RANDOM.hdr"
+# require_json STEP METHOD PATH FILE SUMMARY : 파싱 실패는 INVALID
+require_json() {
+  if ! jq -e . "$4" >/dev/null 2>&1; then
+    record "$1" "$2" "$3" "$REQ_CODE" "INVALID: $5 (JSON 파싱 실패)"
+    invalid_exit "$1 응답 JSON 파싱 실패"
+  fi
+}
+
+# assert_that STEP METHOD PATH CONDITION(0 참, 그 외 거짓) SUMMARY : 긍정 증거 단언
+assert_that() {
+  if [[ "$4" == "0" ]]; then
+    record "$1" "$2" "$3" "$REQ_CODE" "PASS: $5"
+  else
+    record "$1" "$2" "$3" "$REQ_CODE" "FAIL: $5"
+    fail_exit "$1: $5"
+  fi
+}
+
+# 인증 헤더 파일(0600, 0700 디렉터리 안). 경로를 stdout 으로 낸다.
+auth_file() {
+  local file="$WORK_DIR/auth-$RANDOM$RANDOM.hdr"
   (umask 077 && printf 'Authorization: Bearer %s\n' "$1" >"$file")
   printf '%s' "$file"
 }
 
-# JSON 본문을 파일로 만든다. stdout 으로 경로를 낸다.
-json_file() {
-  local file="$WORK_DIR/body-$RANDOM.json"
-  (umask 077 && cat >"$file")
+# 요청 본문 파일을 만든다. 인자: jq 인자들(마지막에 필터). 경로를 stdout 으로 낸다.
+body_file() {
+  local file="$WORK_DIR/body-$RANDOM$RANDOM.json"
+  (umask 077 && jq -n "$@" >"$file")
   printf '%s' "$file"
 }
 
 new_key() { printf 'rpl202-%s' "$(openssl rand -hex 12)"; }
 new_suffix() { openssl rand -hex 4; }
-# 정책 문구와 무관하게 대/소문자·숫자·기호를 모두 포함. 출력하지 않는다.
 new_password() { printf 'Rpl202!%s' "$(openssl rand -hex 12)"; }
-iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# DEV 데이터 기록용 시각. Finance 서버 계약: 오프셋 없는 현지 시각 + IANA 시간대.
+finance_local_now() { TZ=Asia/Seoul date +%Y-%m-%dT%H:%M:%S; }
+utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-# 고정 창 해제 대기. 인자는 429 의 Retry-After 값이며, 없거나 숫자가 아니면 60 s.
-wait_window() {
-  local seconds="${1:-}"
-  [[ "$seconds" =~ ^[0-9]+$ ]] || seconds=60
-  if [[ -n "$WINDOW_WAIT_OVERRIDE" ]]; then seconds="$WINDOW_WAIT_OVERRIDE"; fi
-  sleep "$seconds"
-}
-
-# 원점이 살아 있는지 GET 으로 확인한다. GET 만 재시도하며(POST 는 결과 불확실이 생길 수 있어 재시도 금지),
-# 콜드 스타트 중의 503/504 는 기다렸다 다시 본다.
+# 원점 준비 확인: 보호 API 를 인증 없이 GET 하면 401 이 정상 준비 상태다.
+# 000/502/503/504 는 콜드 스타트로 보고 기다린다. 최대 READY_MAX_ATTEMPTS 회.
 wait_ready() {
-  local i code
-  for i in $(seq 1 "$READY_ATTEMPTS"); do
-    req GET / "warmup-$i"
-    code="$REQ_CODE"
-    if [[ "$code" =~ ^[234][0-9][0-9]$ ]]; then
-      assert_true warmup GET / "$code" 0 "원점 응답 확인(시도 $i)"
-      return 0
-    fi
-    record "warmup-$i" GET / "$code" "WARM-UP: 아직 준비 안 됨, 재시도 대기"
-    sleep "$READY_INTERVAL_SECONDS"
+  local path="$1" n=0
+  while (( n < READY_MAX_ATTEMPTS )); do
+    n=$((n + 1))
+    req GET "$path" "warmup-$n"
+    case "$REQ_CODE" in
+      401)
+        record warmup GET "$path" 401 "PASS: 원점 API 준비 확인 (보호 경로 401, 시도 $n)"
+        return 0
+        ;;
+      000 | 502 | 503 | 504)
+        record "warmup-$n" GET "$path" "$REQ_CODE" "WARM-UP: 준비 전 응답, 재시도"
+        sleep "$READY_INTERVAL_SECONDS"
+        ;;
+      *)
+        record warmup GET "$path" "$REQ_CODE" "FAIL: 준비 확인 중 기대 밖 응답 (기대 401)"
+        fail_exit "준비 확인 기대 밖 응답 HTTP $REQ_CODE"
+        ;;
+    esac
   done
-  fail_exit "원점이 ${READY_ATTEMPTS}회 안에 준비되지 않음 (마지막 HTTP $code)"
+  record warmup GET "$path" "$REQ_CODE" "FAIL: ${READY_MAX_ATTEMPTS}회 안에 준비되지 않음"
+  fail_exit "원점 준비 시간 초과"
 }
 
-# 목록/상세 응답에서 키가 있는 객체를 찾는다(응답 envelope 차이를 흡수). 존재하면 0.
-json_contains_key_value() {
-  # json_contains_key_value FILE KEY VALUE
-  jq -e --arg k "$2" --arg v "$3" \
-    '[.. | objects | select(.[$k]? == $v)] | length > 0' "$1" >/dev/null 2>&1
-}
-
-# envelope({status,message,data}) 와 평문 응답을 모두 받아 필드를 꺼낸다.
-json_field() {
-  # json_field FILE JQ_PATH   (예: accessToken)
-  jq -r --arg f "$2" '(.data // .) | .[$f] // empty' "$1" 2>/dev/null || true
+# 한도 점검: 새 창을 기다린 뒤 1..N 은 기대 상태(429 아님), N+1 은 429 여야 한다.
+# 인자: STEP PATH BODY_FILE LIMIT "OK_STATUSES" [extra curl args...]
+limit_check() {
+  local step="$1" path="$2" body="$3" limit="$4" ok="$5"
+  shift 5
+  local i
+  record "$step-window" POST "$path" "-" "INFO: 새 한도 창 대기 ${WINDOW_SECONDS}s (고정 창 60s)"
+  sleep "$WINDOW_SECONDS"
+  for i in $(seq 1 "$limit"); do
+    if (( i > 1 )); then sleep "$PACE_SECONDS"; fi
+    req POST "$path" "$step-$i" -H 'Content-Type: application/json' --data-binary "@$body" "$@"
+    expect "$step-$i" POST "$path" "$ok" "한도 내 요청 $i/$limit 은 기대 상태 (429 아님)"
+  done
+  sleep "$PACE_SECONDS"
+  local over=$((limit + 1))
+  req POST "$path" "$step-$over" -H 'Content-Type: application/json' --data-binary "@$body" "$@"
+  expect "$step-$over" POST "$path" "429" "한도 초과 요청 $over/$limit 은 429"
 }
 
 print_summary() {
-  # 단언 행(PASS/FAIL)만 센다. 관찰·warm-up 행은 제외한다.
+  echo "RUN_ID: $RUN_ID"
   echo "단언 결과 (PASS / 단언 전체):"
-  awk -F'\t' 'NR > 1 && $5 ~ /^(PASS|FAIL)/ { total++; if ($5 ~ /^PASS/) pass++ }
+  awk -F'\t' 'NR > 1 && $5 ~ /^(PASS|FAIL|INVALID)/ { total++; if ($5 ~ /^PASS/) pass++ }
     END { printf "  %d / %d\n", pass + 0, total + 0 }' "$TSV_FILE"
+  echo "결과 TSV: $TSV_FILE"
 }

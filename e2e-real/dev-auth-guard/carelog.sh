@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # RPL-202 Carelog DEV 실환경 E2E.
-#   ratelimit  : 가입·로그인 POST 가 한도(Worker 6/60 s 가입, 10/60 s 로그인)를 넘으면 429
-#   logout     : 로그아웃 후 이전 refresh 토큰이 401/404 로 거부되는지
-#   regression : 가입 -> 저장 -> 새로고침(refresh) 후 재조회 -> 타 계정 GET/PATCH/목록 차단
-#   all        : 위 셋을 순서대로(사이에 창 해제 대기)
+#   ratelimit  : 가입 6/60 s, 로그인 10/60 s 한도. 1..N 은 429 아님, N+1 은 429 (Worker)
+#   logout     : 로그아웃 전 액세스 토큰 200 -> 로그아웃 204 -> 같은 액세스 토큰 401 -> 이전 refresh 404
+#   regression : 가입A -> 저장(고객·이벤트) -> 긍정 대조(A 자신의 PATCH·재조회) -> refresh 후 재조회
+#                -> 가입B -> B 의 고객 GET/PATCH 는 404 -> A 데이터는 그대로인지 재조회
+#   all        : 위 셋을 순서대로
 #
 # 사용:  carelog.sh [--phase ratelimit|logout|regression|all] [--dry-run] [--help]
-# 환경:  CARELOG_ORIGIN (기본: DEV Worker), RPL202_RESULT_DIR, RPL202_WINDOW_WAIT_SECONDS
-# 종료:  0 전부 PASS / 1 단언 실패 / 2 사용법·도구 오류
+# 대상:  https://carelog-fe-dev.ranikunlabs.workers.dev (고정. 환경 변수로 바꿀 수 없다)
+# 실행 위치: 클라우드 세션. 429 는 경로 + IPv4 또는 IPv6 /64 단위라 같은 망의 다른 사용자가 있으면 최대 60 s 막힐 수 있다.
+# 종료:  0 전부 PASS / 1 FAIL / 2 사용법·도구 오류 / 3 INVALID(측정 무효)
 #
-# 주의: 이 스크립트는 실행 승인 전에는 실환경에 요청하지 않는다. --dry-run 은 네트워크를 쓰지 않는다.
+# 주의: 실행 승인 전에는 실환경에 요청하지 않는다. --dry-run 은 네트워크를 쓰지 않는다.
+# 소유: Carelog API 계약이 바뀌면 이 스크립트를 같은 PR 에서 함께 고친다.
 
 set -euo pipefail
 
@@ -17,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
-ORIGIN="${CARELOG_ORIGIN:-https://carelog-fe-dev.ranikunlabs.workers.dev}"
+TARGET="https://carelog-fe-dev.ranikunlabs.workers.dev"
 PHASE="all"
 DRY_RUN=0
 
@@ -27,6 +30,7 @@ LOGOUT_PATH="/api/v1/auth/logout"
 REFRESH_PATH="/api/v1/auth/refresh"
 CUSTOMERS_PATH="/api/v1/users/customers"
 EVENTS_PATH="/api/v1/customer-events"
+READY_PATH="$CUSTOMERS_PATH"
 
 usage() {
   # 파일 머리의 주석 블록만 출력한다.
@@ -38,7 +42,9 @@ parse_args() {
     case "$1" in
       --phase)
         [[ $# -ge 2 ]] || { echo "--phase 값 필요" >&2; exit 2; }
-        PHASE="$2"; shift 2 ;;
+        PHASE="$2"
+        shift 2
+        ;;
       --dry-run) DRY_RUN=1; shift ;;
       -h | --help) usage; exit 0 ;;
       *) echo "알 수 없는 인자: $1" >&2; usage >&2; exit 2 ;;
@@ -52,180 +58,159 @@ parse_args() {
 
 print_plan() {
   cat <<PLAN
-[dry-run] 네트워크 요청 없음. 대상: $ORIGIN  phase=$PHASE
-  ratelimit : 원점 준비 확인(GET /) -> POST $SIGNUP_PATH 빈 본문 x7 (7번째 429 기대)
-              -> POST $LOGIN_PATH 없는 합성 계정 x최대12 (429 나올 때까지)
-              -> 창 해제 대기
-  logout    : 합성 가입 -> 로그인 -> POST $LOGOUT_PATH (2xx) -> POST $REFRESH_PATH 이전 토큰 (401/404 기대)
-  regression: 합성 가입A -> 로그인A -> POST $CUSTOMERS_PATH -> POST $EVENTS_PATH -> GET $EVENTS_PATH?customerId=
-              -> POST $REFRESH_PATH -> GET $CUSTOMERS_PATH/{id} 재조회
-              -> 합성 가입B -> 로그인B -> B로 GET/PATCH 고객, GET 이벤트 목록 (차단 기대)
+[dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
+  시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
+  준비 확인: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
+  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400/422) -> 7회째 429
+             창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
+  logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
+             -> 같은 액세스 토큰 GET 401 -> POST $REFRESH_PATH 이전 토큰 404
+  regression: 가입A -> 로그인A -> POST $CUSTOMERS_PATH -> PATCH(긍정 대조) -> GET
+              -> POST $EVENTS_PATH -> GET $EVENTS_PATH?customerId= -> refresh -> GET
+              -> 가입B -> 로그인B -> B의 GET/PATCH 404 -> A 재조회로 값 보존 확인
 PLAN
+}
+
+# 고객 공개 ID 와 표시 이름을 확인하는 GET (긍정 증거)
+get_customer() {
+  # get_customer STEP AUTH_FILE CUSTOMER_ID EXPECT_NAME
+  local step="$1" auth="$2" cid="$3" name="$4"
+  req GET "$CUSTOMERS_PATH/$cid" "$step" -H "@$auth"
+  expect "$step" GET "$CUSTOMERS_PATH/{id}" "200" "고객 조회"
+  require_json "$step" GET "$CUSTOMERS_PATH/{id}" "$REQ_BODY" "고객 조회 응답"
+  assert_that "$step" GET "$CUSTOMERS_PATH/{id}" \
+    "$(jq -e --arg id "$cid" --arg n "$name" '(.data // .) | (.publicId == $id and .displayName == $n)' "$REQ_BODY" >/dev/null 2>&1; echo $?)" \
+    "고객 id 와 표시 이름이 저장값과 일치"
+}
+
+# 가입: 합성 계정 CL_USER / CL_PW (CL_PW 는 출력하지 않는다)
+cl_signup() {
+  local label="$1"
+  CL_USER="$PREFIX-$label"
+  CL_PW="$(new_password)"
+  local body
+  body="$(body_file --arg u "$CL_USER" --arg e "$CL_USER@example.test" --arg p "$CL_PW" \
+    '{userId:$u,email:$e,password:$p,name:"RPL202 synthetic"}')"
+  req POST "$SIGNUP_PATH" "signup-$label" -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: $(new_key)" --data-binary "@$body"
+  expect "signup-$label" POST "$SIGNUP_PATH" "2xx" "합성 계정 $label 가입"
+}
+
+# 로그인: CL_ACCESS / CL_REFRESH 설정
+cl_login() {
+  local label="$1" body
+  body="$(body_file --arg u "$CL_USER" --arg p "$CL_PW" '{userId:$u,password:$p}')"
+  req POST "$LOGIN_PATH" "login-$label" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect "login-$label" POST "$LOGIN_PATH" "2xx" "계정 $label 로그인"
+  require_json "login-$label" POST "$LOGIN_PATH" "$REQ_BODY" "로그인 응답"
+  CL_ACCESS="$(jq -r '(.data // .).accessToken // empty' "$REQ_BODY")"
+  CL_REFRESH="$(jq -r '(.data // .).refreshToken // empty' "$REQ_BODY")"
+  assert_that "login-$label" POST "$LOGIN_PATH" \
+    "$([[ -n "$CL_ACCESS" && -n "$CL_REFRESH" ]] && echo 0 || echo 1)" "로그인 응답에 토큰 쌍 존재"
 }
 
 # ---------------------------------------------------------------- ratelimit
 phase_ratelimit() {
-  local i hit=0 code login_file signup_file
-  local invalid_signup_file="$WORK_DIR/signup-empty.json"
-  printf '{}' >"$invalid_signup_file"
+  local empty_body
+  empty_body="$(body_file -n '{}')"
+  # 가입: 빈 본문. Worker 는 업스트림 전에 세므로 7번째는 429. 1~6번은 계정을 만들지 않는다.
+  # 기대 400/422 는 UNKNOWN(실행 전 확인). 다르면 FAIL 로 드러난다.
+  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400 422" -H "Idempotency-Key: $(new_key)"
 
-  # 가입: Worker 는 업스트림 전에 카운트하므로 7번째는 429 여야 한다.
-  # 1~6번은 빈 본문이라 업스트림에서 거부되며 계정은 생기지 않는다.
-  # Gateway RequestRateLimiter(burst 4) 가 5·6번째를 먼저 429 로 막을 수 있다. 그래도 7번째 판정은 같다.
-  for i in 1 2 3 4 5 6 7; do
-    req POST "$SIGNUP_PATH" "signup-probe-$i" \
-      -H 'Content-Type: application/json' -H "Idempotency-Key: $(new_key)" \
-      --data-binary "@$invalid_signup_file"
-    record "signup-probe-$i" POST "$SIGNUP_PATH" "$REQ_CODE" \
-      "관찰: retry-after=$(header_value retry-after)"
-  done
-  assert_code signup-limit POST "$SIGNUP_PATH" "$REQ_CODE" "429" \
-    "가입 7번째 요청 429 (Worker 6/60 s)"
-  wait_window "$(header_value retry-after)"
-
-  # 로그인: 없는 합성 계정으로 시도한다(성공 세션 없음). 429 가 나올 때까지 최대 12회.
-  # Carelog 로그인은 Gateway 한도가 없으므로 기대값은 11회째(Worker 10/60 s)다.
-  local nonexistent pw
-  nonexistent="rpl202x$(new_suffix)"
-  pw="$(new_password)"
-  login_file="$(jq -cn --arg u "$nonexistent" --arg p "$pw" '{userId:$u,password:$p}' | json_file)"
-  for i in $(seq 1 12); do
-    req POST "$LOGIN_PATH" "login-probe-$i" \
-      -H 'Content-Type: application/json' --data-binary "@$login_file"
-    if [[ "$REQ_CODE" == "429" ]]; then
-      hit="$i"
-      break
-    fi
-    record "login-probe-$i" POST "$LOGIN_PATH" "$REQ_CODE" "관찰: 한도 전 응답"
-  done
-  assert_true login-limit POST "$LOGIN_PATH" "$REQ_CODE" \
-    "$([[ "$hit" -gt 0 ]] && echo 0 || echo 1)" \
-    "로그인 429 (시도 ${hit}회째, 기대 11회째, retry-after=$(header_value retry-after))"
-  wait_window "$(header_value retry-after)"
-}
-
-# ---------------------------------------------------------------- helpers
-# 합성 계정 가입. 결과: CL_USER, CL_PW (메모리에만)
-carelog_signup() {
-  local label="$1"
-  CL_USER="rpl202$(new_suffix)"
-  CL_PW="$(new_password)"
-  local email="$CL_USER@example.test"
-  local body
-  body="$(jq -cn --arg u "$CL_USER" --arg e "$email" --arg p "$CL_PW" \
-    '{userId:$u,email:$e,password:$p,name:"RPL202 synthetic"}' | json_file)"
-  req POST "$SIGNUP_PATH" "signup-$label" \
-    -H 'Content-Type: application/json' -H "Idempotency-Key: $(new_key)" \
-    --data-binary "@$body"
-  assert_2xx "signup-$label" POST "$SIGNUP_PATH" "$REQ_CODE" "합성 계정 $label 가입"
-}
-
-# 로그인. 결과: CL_ACCESS, CL_REFRESH
-carelog_login() {
-  local label="$1"
-  local body
-  body="$(jq -cn --arg u "$CL_USER" --arg p "$CL_PW" '{userId:$u,password:$p}' | json_file)"
-  req POST "$LOGIN_PATH" "login-$label" \
-    -H 'Content-Type: application/json' --data-binary "@$body"
-  assert_2xx "login-$label" POST "$LOGIN_PATH" "$REQ_CODE" "계정 $label 로그인"
-  CL_ACCESS="$(json_field "$REQ_BODY" accessToken)"
-  CL_REFRESH="$(json_field "$REQ_BODY" refreshToken)"
-  assert_true "login-$label" POST "$LOGIN_PATH" "$REQ_CODE" \
-    "$([[ -n "$CL_ACCESS" && -n "$CL_REFRESH" ]] && echo 0 || echo 1)" \
-    "로그인 응답에 토큰 쌍 존재"
-}
-
-carelog_refresh() {
-  local token="$1" label="$2"
-  local body
-  body="$(jq -cn --arg t "$token" '{refreshToken:$t}' | json_file)"
-  req POST "$REFRESH_PATH" "refresh-$label" \
-    -H 'Content-Type: application/json' --data-binary "@$body"
+  local login_body
+  login_body="$(body_file --arg u "x$PREFIX" --arg p "$(new_password)" '{userId:$u,password:$p}')"
+  limit_check login-limit "$LOGIN_PATH" "$login_body" 10 "401"
+  # 뒤따르는 단계(logout·regression)가 소진된 창에 걸리지 않도록 창이 풀릴 때까지 기다린다
+  record ratelimit-tail POST "$LOGIN_PATH" "-" "INFO: 후속 단계용 창 대기 ${WINDOW_SECONDS}s"
+  sleep "$WINDOW_SECONDS"
 }
 
 # ---------------------------------------------------------------- logout
 phase_logout() {
-  carelog_signup logout
-  carelog_login logout
-  local old_refresh="$CL_REFRESH"
-  local auth
-  auth="$(auth_header_file "$CL_ACCESS")"
+  cl_signup logout
+  cl_login logout
+  local old_access="$CL_ACCESS" old_refresh="$CL_REFRESH" auth
+  auth="$(auth_file "$old_access")"
+
+  req GET "$CUSTOMERS_PATH" "logout-before" -H "@$auth"
+  expect logout-before GET "$CUSTOMERS_PATH" "200" "로그아웃 전 액세스 토큰으로 보호 API 200"
 
   req POST "$LOGOUT_PATH" "logout" -H "@$auth"
-  assert_2xx logout POST "$LOGOUT_PATH" "$REQ_CODE" "로그아웃 2xx"
+  expect logout POST "$LOGOUT_PATH" "2xx" "로그아웃 2xx (서버 세션 폐기)"
 
-  carelog_refresh "$old_refresh" "after-logout"
-  assert_code refresh-after-logout POST "$REFRESH_PATH" "$REQ_CODE" "401 404" \
-    "로그아웃 후 이전 refresh 토큰 거부"
+  req GET "$CUSTOMERS_PATH" "logout-after" -H "@$auth"
+  expect logout-after GET "$CUSTOMERS_PATH" "401" "로그아웃 후 같은 액세스 토큰 401"
+
+  local body
+  body="$(body_file --arg t "$old_refresh" '{refreshToken:$t}')"
+  req POST "$REFRESH_PATH" "refresh-after-logout" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect refresh-after-logout POST "$REFRESH_PATH" "404" "로그아웃 후 이전 refresh 토큰 404 (세션 없음)"
+  require_json refresh-after-logout POST "$REFRESH_PATH" "$REQ_BODY" "refresh 거부 응답"
+  assert_that refresh-after-logout POST "$REFRESH_PATH" \
+    "$(jq -e '.status == 404' "$REQ_BODY" >/dev/null 2>&1; echo $?)" "거부 응답 envelope status 404"
 }
 
 # ---------------------------------------------------------------- regression
 phase_regression() {
-  local suffix cust_name cust_id evt_id auth
-  carelog_signup a
-  carelog_login a
+  local auth body cid eid marker="$PREFIX-customer" marker_b
+  cl_signup a
+  cl_login a
+  auth="$(auth_file "$CL_ACCESS")"
 
-  auth="$(auth_header_file "$CL_ACCESS")"
-  suffix="$(new_suffix)"
-  cust_name="RPL202 고객 $suffix"
-  local cust_body
-  cust_body="$(jq -cn --arg n "$cust_name" '{displayName:$n,customerMemo:"synthetic"}' | json_file)"
-  req POST "$CUSTOMERS_PATH" "customer-create" -H "@$auth" \
-    -H 'Content-Type: application/json' --data-binary "@$cust_body"
-  assert_2xx customer-create POST "$CUSTOMERS_PATH" "$REQ_CODE" "고객 저장(생성)"
-  cust_id="$(jq -r '(.data // .).publicId // empty' "$REQ_BODY")"
-  [[ -n "$cust_id" ]] || fail_exit "고객 응답에 publicId 없음"
+  body="$(body_file --arg n "$marker" '{displayName:$n,customerMemo:"synthetic"}')"
+  req POST "$CUSTOMERS_PATH" "customer-create" -H "@$auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect customer-create POST "$CUSTOMERS_PATH" "2xx" "고객 저장(생성)"
+  require_json customer-create POST "$CUSTOMERS_PATH" "$REQ_BODY" "고객 생성 응답"
+  cid="$(jq -r '(.data // .).publicId // empty' "$REQ_BODY")"
+  assert_that customer-create POST "$CUSTOMERS_PATH" "$([[ -n "$cid" ]] && echo 0 || echo 1)" "생성 응답에 publicId 존재"
 
-  local evt_body
-  evt_body="$(jq -cn --arg c "$cust_id" --arg t "$(iso_now)" \
-    '{customerId:$c,status:"OCCURRED",occurredAt:$t,note:"synthetic"}' | json_file)"
-  req POST "$EVENTS_PATH" "event-create" -H "@$auth" \
-    -H 'Content-Type: application/json' --data-binary "@$evt_body"
-  assert_2xx event-create POST "$EVENTS_PATH" "$REQ_CODE" "이벤트 저장"
-  evt_id="$(jq -r '(.data // .).id // empty' "$REQ_BODY")"
-  [[ -n "$evt_id" ]] || fail_exit "이벤트 응답에 id 없음"
+  # 긍정 대조: A 가 같은 PATCH 를 성공시키고, 재조회로 값이 바뀌었는지 확인
+  body="$(body_file --arg n "$marker-edited" '{displayName:$n}')"
+  req PATCH "$CUSTOMERS_PATH/$cid" "owner-patch" -H "@$auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect owner-patch PATCH "$CUSTOMERS_PATH/{id}" "2xx" "A 본인 고객 PATCH 성공 (긍정 대조)"
+  get_customer owner-read-1 "$auth" "$cid" "$marker-edited"
 
-  req GET "$EVENTS_PATH?customerId=$cust_id" "event-read" -H "@$auth"
-  assert_2xx event-read GET "$EVENTS_PATH" "$REQ_CODE" "이벤트 목록 재조회"
-  assert_true event-read GET "$EVENTS_PATH" "$REQ_CODE" \
-    "$(json_contains_key_value "$REQ_BODY" id "$evt_id" && echo 0 || echo 1)" \
+  body="$(body_file --arg c "$cid" --arg t "$(utc_now)" '{customerId:$c,status:"OCCURRED",occurredAt:$t,note:"synthetic"}')"
+  req POST "$EVENTS_PATH" "event-create" -H "@$auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect event-create POST "$EVENTS_PATH" "2xx" "이벤트 저장"
+  require_json event-create POST "$EVENTS_PATH" "$REQ_BODY" "이벤트 생성 응답"
+  eid="$(jq -r '(.data // .).id // empty' "$REQ_BODY")"
+  assert_that event-create POST "$EVENTS_PATH" "$([[ -n "$eid" ]] && echo 0 || echo 1)" "생성 응답에 id 존재"
+
+  req GET "$EVENTS_PATH?customerId=$cid" "event-read" -H "@$auth"
+  expect event-read GET "$EVENTS_PATH" "200" "이벤트 목록 재조회"
+  require_json event-read GET "$EVENTS_PATH" "$REQ_BODY" "이벤트 목록 응답"
+  assert_that event-read GET "$EVENTS_PATH" \
+    "$(jq -e --arg id "$eid" '[.. | objects | select(.id? == $id)] | length > 0' "$REQ_BODY" >/dev/null 2>&1; echo $?)" \
     "저장한 이벤트가 목록에 있음"
 
   # 새로고침: refresh 로 토큰 회전 후 새 토큰으로 재조회
-  carelog_refresh "$CL_REFRESH" "regression"
-  assert_2xx refresh-regression POST "$REFRESH_PATH" "$REQ_CODE" "refresh 로 새 토큰 발급"
-  CL_ACCESS="$(json_field "$REQ_BODY" accessToken)"
-  CL_REFRESH="$(json_field "$REQ_BODY" refreshToken)"
-  auth="$(auth_header_file "$CL_ACCESS")"
+  body="$(body_file --arg t "$CL_REFRESH" '{refreshToken:$t}')"
+  req POST "$REFRESH_PATH" "refresh-regression" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect refresh-regression POST "$REFRESH_PATH" "2xx" "refresh 로 새 토큰 발급"
+  require_json refresh-regression POST "$REFRESH_PATH" "$REQ_BODY" "refresh 응답"
+  CL_ACCESS="$(jq -r '(.data // .).accessToken // empty' "$REQ_BODY")"
+  CL_REFRESH="$(jq -r '(.data // .).refreshToken // empty' "$REQ_BODY")"
+  assert_that refresh-regression POST "$REFRESH_PATH" \
+    "$([[ -n "$CL_ACCESS" && -n "$CL_REFRESH" ]] && echo 0 || echo 1)" "새 토큰 쌍 존재"
+  auth="$(auth_file "$CL_ACCESS")"
+  get_customer reread-after-refresh "$auth" "$cid" "$marker-edited"
 
-  req GET "$CUSTOMERS_PATH/$cust_id" "customer-reread" -H "@$auth"
-  assert_2xx customer-reread GET "$CUSTOMERS_PATH/{id}" "$REQ_CODE" "새로고침 후 고객 재조회"
-  assert_true customer-reread GET "$CUSTOMERS_PATH/{id}" "$REQ_CODE" \
-    "$(jq -e --arg n "$cust_name" '(.data // .).displayName == $n' "$REQ_BODY" >/dev/null && echo 0 || echo 1)" \
-    "재조회한 고객 이름이 저장값과 일치"
-
-  # 타 계정 차단
-  carelog_signup b
-  carelog_login b
+  # 타 계정: B 는 A 의 고객을 읽거나 고칠 수 없다(404 = CUSTOMER_NOT_FOUND)
+  cl_signup b
+  cl_login b
   local b_auth
-  b_auth="$(auth_header_file "$CL_ACCESS")"
+  b_auth="$(auth_file "$CL_ACCESS")"
+  req GET "$CUSTOMERS_PATH/$cid" "cross-get" -H "@$b_auth"
+  expect cross-get GET "$CUSTOMERS_PATH/{id}" "404" "타 계정 고객 GET 404"
 
-  req GET "$CUSTOMERS_PATH/$cust_id" "cross-get" -H "@$b_auth"
-  assert_code cross-get GET "$CUSTOMERS_PATH/{id}" "$REQ_CODE" "403 404" "타 계정 고객 GET 차단"
+  marker_b="$marker-b-attempt"
+  body="$(body_file --arg n "$marker_b" '{displayName:$n}')"
+  req PATCH "$CUSTOMERS_PATH/$cid" "cross-patch" -H "@$b_auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect cross-patch PATCH "$CUSTOMERS_PATH/{id}" "404" "타 계정 고객 PATCH 404"
 
-  local patch_body
-  patch_body="$(jq -cn '{displayName:"cross-account-attempt"}' | json_file)"
-  req PATCH "$CUSTOMERS_PATH/$cust_id" "cross-patch" -H "@$b_auth" \
-    -H 'Content-Type: application/json' --data-binary "@$patch_body"
-  assert_code cross-patch PATCH "$CUSTOMERS_PATH/{id}" "$REQ_CODE" "403 404" "타 계정 고객 PATCH 차단"
-
-  # 이벤트 목록: 403/404 이거나, 200 이면 A 의 이벤트 id 가 보이면 안 된다.
-  req GET "$EVENTS_PATH?customerId=$cust_id" "cross-events" -H "@$b_auth"
-  local leaked=1
-  if [[ "$REQ_CODE" =~ ^(403|404)$ ]]; then leaked=0; fi
-  if [[ "$REQ_CODE" == "200" ]] && ! json_contains_key_value "$REQ_BODY" id "$evt_id"; then leaked=0; fi
-  assert_true cross-events GET "$EVENTS_PATH" "$REQ_CODE" "$leaked" \
-    "타 계정 이벤트 목록에 A 데이터 없음 (403/404 또는 빈 200)"
+  # B 시도 뒤 A 가 재조회: 값과 id 가 그대로여야 한다
+  get_customer owner-read-after-cross "$auth" "$cid" "$marker-edited"
 }
 
 main() {
@@ -235,8 +220,8 @@ main() {
     exit 0
   fi
   require_tools
-  init_tsv "carelog-$PHASE"
-  wait_ready
+  start_run "$TARGET" "carelog-$PHASE"
+  wait_ready "$READY_PATH"
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;
@@ -249,7 +234,7 @@ main() {
       ;;
   esac
   print_summary
-  echo "PASS: carelog $PHASE"
+  echo "PASS: carelog $PHASE (RUN_ID $RUN_ID)"
 }
 
 main "$@"

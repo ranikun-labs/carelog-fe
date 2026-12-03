@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # RPL-202 Finance DEV 실환경 E2E.
-#   ratelimit  : 가입·로그인 POST 가 Worker 한도(6/60 s 가입, 10/60 s 로그인)를 넘으면 429
-#   regression : 가입 -> 로그인 -> 저장(journal 생성) -> 재조회 -> 재로그인 후 재조회 -> 타 계정 상세·삭제 차단
-#   all        : 위 둘을 순서대로(사이에 창 해제 대기)
-# Finance 에는 로그아웃 엔드포인트가 이 범위에 없으므로 logout 단계는 Carelog 스크립트에만 있다.
+#   ratelimit  : 가입 6/60 s, 로그인 10/60 s 한도. 1..N 은 429 아님, N+1 은 429 (Worker)
+#   regression : 가입A -> 로그인 -> journal 저장 -> 재조회 -> 재로그인 후 상세 재조회(긍정 대조)
+#                -> 가입B -> B 의 상세 GET 404, 삭제 403/404 -> A 가 같은 id·내용·revision 을 다시 읽는지 확인
+#   all        : 위 둘을 순서대로
+# Finance 에는 로그아웃 단계가 이 범위에 없다.
 #
 # 사용:  finance.sh [--phase ratelimit|regression|all] [--dry-run] [--help]
-# 환경:  FINANCE_ORIGIN (기본: DEV Worker), RPL202_RESULT_DIR, RPL202_WINDOW_WAIT_SECONDS
-# 종료:  0 전부 PASS / 1 단언 실패 / 2 사용법·도구 오류
+# 대상:  https://finance-harness-fe-dev.ranikunlabs.workers.dev (고정. 환경 변수로 바꿀 수 없다)
+#        출처: finance-harness-fe origin/dev wrangler.toml 의 name = "finance-harness-fe-dev" (workers.dev)
+# 실행 위치: 클라우드 세션. 429 는 경로 + IPv4 또는 IPv6 /64 단위라 같은 망의 다른 사용자가 있으면 최대 60 s 막힐 수 있다.
+# 종료:  0 전부 PASS / 1 FAIL / 2 사용법·도구 오류 / 3 INVALID(측정 무효)
 #
 # 주의: 실행 승인 전에는 실환경에 요청하지 않는다. --dry-run 은 네트워크를 쓰지 않는다.
-# UNKNOWN(실행 전 확인): 로그인 userId 가 가입 email 과 같은지. 기본값은 email 을 쓴다.
-#   다르면 실행 시 로그인이 401 로 실패해 단언에서 멈춘다(숨기지 않는다).
+# 소유: Finance journal API 계약(경로·본문·상태 코드)이 바뀌면 이 스크립트를 같은 PR 에서 함께 고친다.
+# 계약 근거(finance-harness-be origin/main 기준 확인):
+#   - occurredAt: 오프셋·Z 없는 현지 시각(JournalTimeResolverTests), timeZone 은 IANA 이름
+#   - 생성 201 + journalId, 상세는 최상위 journalId/revision/title, 타 계정 상세·삭제는 404(journal_not_found)
+# UNKNOWN(실행 전 확인): 가입 빈 본문의 400/422 구분. 다르면 FAIL 로 드러난다.
 
 set -euo pipefail
 
@@ -19,13 +25,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
-ORIGIN="${FINANCE_ORIGIN:-https://finance-harness-fe-dev.ranikunlabs.workers.dev}"
+TARGET="https://finance-harness-fe-dev.ranikunlabs.workers.dev"
 PHASE="all"
 DRY_RUN=0
 
 SIGNUP_PATH="/api/v1/auth/finance-reference/signup"
 LOGIN_PATH="/api/v1/auth/finance-reference/login"
 JOURNALS_PATH="/api/finance/journals"
+READY_PATH="$JOURNALS_PATH"
 
 usage() {
   # 파일 머리의 주석 블록만 출력한다.
@@ -37,7 +44,9 @@ parse_args() {
     case "$1" in
       --phase)
         [[ $# -ge 2 ]] || { echo "--phase 값 필요" >&2; exit 2; }
-        PHASE="$2"; shift 2 ;;
+        PHASE="$2"
+        shift 2
+        ;;
       --dry-run) DRY_RUN=1; shift ;;
       -h | --help) usage; exit 0 ;;
       *) echo "알 수 없는 인자: $1" >&2; usage >&2; exit 2 ;;
@@ -51,130 +60,120 @@ parse_args() {
 
 print_plan() {
   cat <<PLAN
-[dry-run] 네트워크 요청 없음. 대상: $ORIGIN  phase=$PHASE
-  ratelimit : 원점 준비 확인(GET /) -> POST $SIGNUP_PATH 빈 본문 x7 (7번째 429 기대)
-              -> POST $LOGIN_PATH 없는 합성 계정 x최대12 (429 나올 때까지) -> 창 해제 대기
-  regression: 합성 가입A -> 로그인A -> POST $JOURNALS_PATH (study) -> GET $JOURNALS_PATH
-              -> GET $JOURNALS_PATH/{id} -> 재로그인A -> 재조회
-              -> 합성 가입B -> 로그인B -> B로 GET 상세, POST {id}/delete (차단 기대)
-              -> A로 상세 재조회 (B 시도 뒤에도 남아 있어야 함)
+[dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
+  시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
+  준비 확인: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
+  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400/422) -> 7회째 429
+             창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
+  regression: 가입A -> 로그인A -> POST $JOURNALS_PATH (study, 오프셋 없는 현지 시각)
+              -> 목록 -> 재로그인A -> GET 상세(긍정 대조, revision 확인)
+              -> 가입B -> 로그인B -> B의 GET 상세 404, POST {id}/delete 403/404
+              -> A가 같은 id·제목·revision 으로 다시 읽는지 확인
 PLAN
+}
+
+# 가입: FN_EMAIL (소문자, 로그인 userId 와 같다), FN_PW (출력하지 않는다)
+fn_signup() {
+  local label="$1" body
+  FN_EMAIL="$PREFIX-$label@example.test"
+  FN_PW="$(new_password)"
+  body="$(body_file --arg e "$FN_EMAIL" --arg p "$FN_PW" '{email:$e,password:$p}')"
+  req POST "$SIGNUP_PATH" "signup-$label" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect "signup-$label" POST "$SIGNUP_PATH" "201 202" "합성 계정 $label 가입"
+}
+
+# 로그인: FN_ACCESS 설정. userId 는 가입 email 을 trim + lowercase 한 값이다(FE 가입 검증과 같은 규칙).
+fn_login() {
+  local label="$1" uid body
+  uid="$(printf '%s' "$FN_EMAIL" | tr 'A-Z' 'a-z' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  body="$(body_file --arg u "$uid" --arg p "$FN_PW" '{userId:$u,password:$p}')"
+  req POST "$LOGIN_PATH" "login-$label" -H 'Content-Type: application/json' --data-binary "@$body"
+  expect "login-$label" POST "$LOGIN_PATH" "2xx" "계정 $label 로그인"
+  require_json "login-$label" POST "$LOGIN_PATH" "$REQ_BODY" "로그인 응답"
+  FN_ACCESS="$(jq -r '(.data // .).accessToken // empty' "$REQ_BODY")"
+  assert_that "login-$label" POST "$LOGIN_PATH" "$([[ -n "$FN_ACCESS" ]] && echo 0 || echo 1)" \
+    "로그인 응답에 accessToken 존재"
 }
 
 # ---------------------------------------------------------------- ratelimit
 phase_ratelimit() {
-  local i hit=0 invalid_signup_file="$WORK_DIR/signup-empty.json" login_file nonexistent pw
-  printf '{}' >"$invalid_signup_file"
+  local empty_body login_body
+  empty_body="$(body_file -n '{}')"
+  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400 422"
 
-  # 가입: Worker 는 업스트림 전에 카운트하므로 7번째는 429 여야 한다. 1~6번은 빈 본문이라 계정이 생기지 않는다.
-  for i in 1 2 3 4 5 6 7; do
-    req POST "$SIGNUP_PATH" "signup-probe-$i" \
-      -H 'Content-Type: application/json' --data-binary "@$invalid_signup_file"
-    record "signup-probe-$i" POST "$SIGNUP_PATH" "$REQ_CODE" \
-      "관찰: retry-after=$(header_value retry-after)"
-  done
-  assert_code signup-limit POST "$SIGNUP_PATH" "$REQ_CODE" "429" \
-    "가입 7번째 요청 429 (Worker 6/60 s)"
-  wait_window "$(header_value retry-after)"
-
-  # 로그인: 없는 합성 계정. Worker 10/60 s 가 기대 11회째다.
-  # Gateway exchange 한도(burst 6, 3/s)가 더 일찍 막으면 그 회차에서 429 가 나온다. 회차와 헤더를 기록한다.
-  nonexistent="rpl202x$(new_suffix)"
-  pw="$(new_password)"
-  login_file="$(jq -cn --arg u "$nonexistent" --arg p "$pw" '{userId:$u,password:$p}' | json_file)"
-  for i in $(seq 1 12); do
-    req POST "$LOGIN_PATH" "login-probe-$i" \
-      -H 'Content-Type: application/json' --data-binary "@$login_file"
-    if [[ "$REQ_CODE" == "429" ]]; then
-      hit="$i"
-      break
-    fi
-    record "login-probe-$i" POST "$LOGIN_PATH" "$REQ_CODE" "관찰: 한도 전 응답"
-  done
-  assert_true login-limit POST "$LOGIN_PATH" "$REQ_CODE" \
-    "$([[ "$hit" -gt 0 ]] && echo 0 || echo 1)" \
-    "로그인 429 (시도 ${hit}회째, retry-after=$(header_value retry-after))"
-  wait_window "$(header_value retry-after)"
-}
-
-# ---------------------------------------------------------------- helpers
-# 합성 계정 가입. 결과: FN_EMAIL, FN_PW
-finance_signup() {
-  local label="$1" body
-  FN_EMAIL="rpl202-$(new_suffix)@example.test"
-  FN_PW="$(new_password)"
-  body="$(jq -cn --arg e "$FN_EMAIL" --arg p "$FN_PW" '{email:$e,password:$p}' | json_file)"
-  req POST "$SIGNUP_PATH" "signup-$label" \
-    -H 'Content-Type: application/json' --data-binary "@$body"
-  # FE 계약: 201 또는 202 성공, 409 는 계정 존재
-  assert_code "signup-$label" POST "$SIGNUP_PATH" "$REQ_CODE" "201 202" "합성 계정 $label 가입"
-}
-
-# 로그인. 결과: FN_ACCESS. userId 는 UNKNOWN 이라 email 을 사용한다.
-finance_login() {
-  local label="$1" body
-  body="$(jq -cn --arg u "$FN_EMAIL" --arg p "$FN_PW" '{userId:$u,password:$p}' | json_file)"
-  req POST "$LOGIN_PATH" "login-$label" \
-    -H 'Content-Type: application/json' --data-binary "@$body"
-  assert_2xx "login-$label" POST "$LOGIN_PATH" "$REQ_CODE" "계정 $label 로그인"
-  FN_ACCESS="$(json_field "$REQ_BODY" accessToken)"
-  assert_true "login-$label" POST "$LOGIN_PATH" "$REQ_CODE" \
-    "$([[ -n "$FN_ACCESS" ]] && echo 0 || echo 1)" "로그인 응답에 accessToken 존재"
+  login_body="$(body_file --arg u "x$PREFIX" --arg p "$(new_password)" '{userId:$u,password:$p}')"
+  limit_check login-limit "$LOGIN_PATH" "$login_body" 10 "401"
+  # 뒤따르는 regression 이 소진된 창에 걸리지 않도록 창이 풀릴 때까지 기다린다
+  record ratelimit-tail POST "$LOGIN_PATH" "-" "INFO: 후속 단계용 창 대기 ${WINDOW_SECONDS}s"
+  sleep "$WINDOW_SECONDS"
 }
 
 # ---------------------------------------------------------------- regression
-phase_regression() {
-  local auth journal_id revision create_body
-  finance_signup a
-  finance_login a
-  auth="$(auth_header_file "$FN_ACCESS")"
+# journal 상세를 읽어 id·제목·revision 을 확인한다. 긍정 증거.
+get_journal() {
+  # get_journal STEP AUTH_FILE JID REV TITLE
+  local step="$1" auth="$2" jid="$3" rev="$4" title="$5"
+  req GET "$JOURNALS_PATH/$jid" "$step" -H "@$auth"
+  expect "$step" GET "$JOURNALS_PATH/{id}" "200" "journal 상세 조회"
+  require_json "$step" GET "$JOURNALS_PATH/{id}" "$REQ_BODY" "journal 상세 응답"
+  assert_that "$step" GET "$JOURNALS_PATH/{id}" \
+    "$(jq -e --arg id "$jid" --argjson rev "$rev" --arg t "$title" \
+      '.journalId == $id and .revision == $rev and .title == $t' "$REQ_BODY" >/dev/null 2>&1; echo $?)" \
+    "journal id, revision(top-level), 제목이 저장값과 일치"
+}
 
-  create_body="$(jq -cn --arg t "$(iso_now)" --arg title "RPL202 synthetic $(new_suffix)" '{
-    type:"study", title:$title, occurredAt:$t, timeZone:"Asia/Seoul",
+phase_regression() {
+  local auth body jid rev title="$PREFIX-journal" b_auth
+  fn_signup a
+  fn_login a
+  auth="$(auth_file "$FN_ACCESS")"
+
+  # Finance 서버 계약: occurredAt 은 오프셋 없는 현지 시각 + IANA timeZone
+  body="$(body_file --arg t "$title" --arg o "$(finance_local_now)" '{
+    type:"study", title:$t, occurredAt:$o, timeZone:"Asia/Seoul",
     keyContent:"synthetic", openQuestions:[]
-  }' | json_file)"
-  req POST "$JOURNALS_PATH" "journal-create" -H "@$auth" \
-    -H 'Content-Type: application/json' -H "Idempotency-Key: $(new_key)" \
-    --data-binary "@$create_body"
-  assert_2xx journal-create POST "$JOURNALS_PATH" "$REQ_CODE" "journal 저장"
-  journal_id="$(jq -r '(.data // .).journalId // empty' "$REQ_BODY")"
-  [[ -n "$journal_id" ]] || fail_exit "journal 응답에 journalId 없음"
+  }')"
+  req POST "$JOURNALS_PATH" "journal-create" -H "@$auth" -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: $(new_key)" --data-binary "@$body"
+  expect journal-create POST "$JOURNALS_PATH" "201" "journal 저장 201"
+  require_json journal-create POST "$JOURNALS_PATH" "$REQ_BODY" "journal 생성 응답"
+  jid="$(jq -r '.journalId // empty' "$REQ_BODY")"
+  assert_that journal-create POST "$JOURNALS_PATH" "$([[ -n "$jid" ]] && echo 0 || echo 1)" \
+    "생성 응답에 journalId 존재"
 
   req GET "$JOURNALS_PATH" "journal-list" -H "@$auth"
-  assert_2xx journal-list GET "$JOURNALS_PATH" "$REQ_CODE" "목록 재조회"
-  assert_true journal-list GET "$JOURNALS_PATH" "$REQ_CODE" \
-    "$(json_contains_key_value "$REQ_BODY" journalId "$journal_id" && echo 0 || echo 1)" \
+  expect journal-list GET "$JOURNALS_PATH" "200" "목록 조회"
+  require_json journal-list GET "$JOURNALS_PATH" "$REQ_BODY" "목록 응답"
+  assert_that journal-list GET "$JOURNALS_PATH" \
+    "$(jq -e --arg id "$jid" '[.. | objects | select(.journalId? == $id)] | length > 0' "$REQ_BODY" >/dev/null 2>&1; echo $?)" \
     "저장한 journal 이 목록에 있음"
 
-  # late read 전에 재로그인(access token 300 s)
-  finance_login a-relogin
-  auth="$(auth_header_file "$FN_ACCESS")"
-  req GET "$JOURNALS_PATH/$journal_id" "journal-reread" -H "@$auth"
-  assert_2xx journal-reread GET "$JOURNALS_PATH/{id}" "$REQ_CODE" "재로그인 후 상세 재조회"
-  revision="$(jq -r '(.data // .).revision // empty' "$REQ_BODY")"
-  [[ -n "$revision" ]] || fail_exit "상세 응답에 revision 없음"
+  # 긍정 대조: 재로그인(액세스 토큰 300 s) 후 A 가 상세를 읽고 revision 을 얻는다
+  fn_login a-relogin
+  auth="$(auth_file "$FN_ACCESS")"
+  req GET "$JOURNALS_PATH/$jid" "journal-reread" -H "@$auth"
+  expect journal-reread GET "$JOURNALS_PATH/{id}" "200" "재로그인 후 상세 조회 (긍정 대조)"
+  require_json journal-reread GET "$JOURNALS_PATH/{id}" "$REQ_BODY" "상세 응답"
+  rev="$(jq -r '.revision // empty' "$REQ_BODY")"
+  assert_that journal-reread GET "$JOURNALS_PATH/{id}" "$([[ "$rev" =~ ^[0-9]+$ ]] && echo 0 || echo 1)" \
+    "상세 응답 최상위 revision 이 정수"
+  get_journal journal-reread-check "$auth" "$jid" "$rev" "$title"
 
   # 타 계정 차단
-  finance_signup b
-  finance_login b
-  local b_auth
-  b_auth="$(auth_header_file "$FN_ACCESS")"
+  fn_signup b
+  fn_login b
+  b_auth="$(auth_file "$FN_ACCESS")"
 
-  req GET "$JOURNALS_PATH/$journal_id" "cross-get" -H "@$b_auth"
-  assert_code cross-get GET "$JOURNALS_PATH/{id}" "$REQ_CODE" "403 404" "타 계정 journal 상세 차단"
+  req GET "$JOURNALS_PATH/$jid" "cross-get" -H "@$b_auth"
+  expect cross-get GET "$JOURNALS_PATH/{id}" "404" "타 계정 journal 상세 404"
 
-  local del_body
-  del_body="$(jq -cn --argjson r "$revision" '{expectedRevision:$r}' | json_file)"
-  req POST "$JOURNALS_PATH/$journal_id/delete" "cross-delete" -H "@$b_auth" \
-    -H 'Content-Type: application/json' --data-binary "@$del_body"
-  assert_true cross-delete POST "$JOURNALS_PATH/{id}/delete" "$REQ_CODE" \
-    "$([[ ! "$REQ_CODE" =~ ^2[0-9][0-9]$ ]] && echo 0 || echo 1)" \
-    "타 계정 journal 삭제 차단(2xx 아님)"
+  body="$(body_file --argjson r "$rev" '{expectedRevision:$r}')"
+  req POST "$JOURNALS_PATH/$jid/delete" "cross-delete" -H "@$b_auth" \
+    -H 'Content-Type: application/json' --data-binary "@$body"
+  expect cross-delete POST "$JOURNALS_PATH/{id}/delete" "403 404" "타 계정 journal 삭제 403/404"
 
-  # 차단 시도 뒤에도 A 가 상세를 읽을 수 있어야 한다(삭제되지 않았음)
-  req GET "$JOURNALS_PATH/$journal_id" "journal-after-cross" -H "@$auth"
-  assert_2xx journal-after-cross GET "$JOURNALS_PATH/{id}" "$REQ_CODE" \
-    "타 계정 시도 후 A 의 journal 유지"
+  # B 시도 뒤 A 가 같은 id·제목·revision 으로 다시 읽는지 확인
+  get_journal journal-after-cross "$auth" "$jid" "$rev" "$title"
 }
 
 main() {
@@ -184,8 +183,8 @@ main() {
     exit 0
   fi
   require_tools
-  init_tsv "finance-$PHASE"
-  wait_ready
+  start_run "$TARGET" "finance-$PHASE"
+  wait_ready "$READY_PATH"
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;
@@ -196,7 +195,7 @@ main() {
       ;;
   esac
   print_summary
-  echo "PASS: finance $PHASE"
+  echo "PASS: finance $PHASE (RUN_ID $RUN_ID)"
 }
 
 main "$@"
