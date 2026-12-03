@@ -148,14 +148,25 @@ desktop composition.
 - 회귀(Carelog): 가입A -> 고객 저장 -> 본인 PATCH(긍정 대조) -> 재조회 -> 이벤트 저장·목록 -> refresh 후 재조회 -> 가입B -> B의 GET/PATCH 404 -> A가 같은 값으로 다시 읽는지 확인.
 - 회귀(Finance): 가입A -> journal 저장(`occurredAt`은 오프셋 없는 현지 시각, `timeZone`은 `Asia/Seoul`) -> 재로그인 후 상세(최상위 `revision`) -> 가입B -> B의 상세 404, 삭제 403/404 -> A가 같은 id·제목·revision으로 다시 읽는지 확인.
 
-**준비 확인과 첫 실행**
-- 원점 준비는 인증 없는 보호 API GET이 401을 돌려줄 때 끝난다. 최대 6분 동안 000/502/503/504는 재시도한다. POST는 결과가 불확실할 수 있어 재시도하지 않는다.
+**준비 확인 (2단계)**
+- 1단계: 인증 없는 보호 API GET이 Gateway에서 401을 받는지 본다. 이 단계는 Gateway와 JWT 필터가 살아 있다는 것만 증명한다. 제품 wake는 일으키지 않는다.
+- 2단계(제품 경로): Carelog는 공개 경로 `GET /api/v1/users/managers`, Finance는 워밍업 계정으로 로그인한 뒤 `GET /api/finance/journals`를 본다. 503은 wake 신호이므로 예산(최대 24회 × 15 s, 6분) 안에서 재시도한다. 예산을 넘기면 INVALID(종료 3)로 끝나며 FAIL이 아니다.
+- 워밍업 가입이 503을 받으면 측정 무효다. 가입은 재시도하지 않는다(중복 생성 방지). POST 결과가 불확실한 경우도 재시도하지 않는다.
 - 측정 중 000/502/503/504가 나오면 INVALID로 중단한다. 다시 실행하기 전에 한도 창이 풀리도록 1분 이상 기다린다.
 
+**비밀번호·Idempotency-Key 규격 (코드 확인)**
+- 비밀번호는 15자(`Rpl202!` + hex 8)다. Carelog 8~20 code point, Finance 10~72 byte이며 영문·숫자를 포함한다.
+- Carelog 가입 `Idempotency-Key`는 소문자 UUID v4만 허용된다(Core 계약). Finance journal 키는 `rpl202-…` 형식을 그대로 쓴다.
+
+**코드로 확인된 기대값**
+- 가입 빈 본문은 두 제품 모두 400이다.
+- Carelog `userId`의 하이픈은 허용된다. 이벤트 `occurredAt`의 `Z`(UTC) 형식은 유효하다.
+- 타 계정 차단 404: 고객 상세·수정은 `CUSTOMER_NOT_FOUND`, 이벤트 상세는 `CUSTOMER_EVENT_NOT_FOUND`, 이벤트 목록 `?customerId=`는 `CUSTOMER_NOT_FOUND`다. 이번 회귀 흐름은 고객 GET/PATCH만 확인한다.
+- 로그아웃 후 refresh는 `REFRESH_TOKEN_NOT_FOUND`(404, "Refresh Token을 찾을 수 없습니다.")이며 메시지까지 확인한다.
+
 **UNKNOWN (실행 전 확인)**
-- Carelog 빈 본문 가입의 기대 상태(400/422). 다르면 FAIL로 드러난다.
-- Carelog `userId`에 하이픈이 허용되는지(접두어 형식이 하이픈을 쓴다).
-- Carelog 이벤트 저장 본문의 `occurredAt` 형식(UTC 시각을 보낸다).
+- Finance `PUBLIC_ORIGIN`은 wrangler secret이라 레포에서 확인할 수 없다. Worker는 요청 URL의 origin이 `PUBLIC_ORIGIN`과 같은지 강제하므로, 실제 값이 `https://finance-harness-fe-dev.ranikunlabs.workers.dev`가 아니면 Finance 요청이 403이 된다. 스크립트는 값을 가정하지 않고 Origin 헤더로 이 URL을 보낸다.
+- Carelog 제품 준비 경로 `GET /api/v1/users/managers`의 기대 상태(200/401/403 중 하나로 가정).
 - Gateway 429와 Worker 429의 구분은 하지 않는다(아래 PROD 목록 참고).
 
 **소유**
@@ -165,6 +176,7 @@ desktop composition.
 **PROD 전 보강 항목 (이번 범위에서 뺀 것)**
 - 한도 복구 확인: 429 뒤 61 s를 기다렸을 때 다음 요청이 다시 통과하는지 확인하지 않는다.
 - Worker 429와 Gateway 429 구분: 응답 헤더·본문으로 어느 계층이 막았는지 판정하지 않는다. 429는 Worker 기준(N+1 번째)으로만 본다.
+- 준비 확인 2단계의 Carelog 공개 경로 기대 상태는 코드로 확정하지 않았다(위 UNKNOWN).
 - 프로세스 인자 노출 방지: `jq --arg`, `curl -H`에 비밀번호·토큰이 명령행으로 나갈 수 있다. 합성 계정과 단일 사용자 클라우드 세션을 전제로 뺐다. 인증 헤더는 파일로 넘긴다.
 - 대규모 mock 테스트 확장: 현재 mock 테스트는 핵심 경로만 본다.
 - Carelog 이벤트의 타 계정 차단은 확인하지 않는다(기대 상태가 코드로 확정되지 않아서).

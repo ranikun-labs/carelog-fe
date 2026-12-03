@@ -17,7 +17,7 @@
 # 계약 근거(finance-harness-be origin/main 기준 확인):
 #   - occurredAt: 오프셋·Z 없는 현지 시각(JournalTimeResolverTests), timeZone 은 IANA 이름
 #   - 생성 201 + journalId, 상세는 최상위 journalId/revision/title, 타 계정 상세·삭제는 404(journal_not_found)
-# UNKNOWN(실행 전 확인): 가입 빈 본문의 400/422 구분. 다르면 FAIL 로 드러난다.
+# 가입 빈 본문은 400 으로 확정됐다(FE 검증·Core 검증 코드 확인). 다르면 FAIL 로 드러난다.
 
 set -euo pipefail
 
@@ -62,8 +62,8 @@ print_plan() {
   cat <<PLAN
 [dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
-  준비 확인: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
-  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400/422) -> 7회째 429
+  준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
+  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   regression: 가입A -> 로그인A -> POST $JOURNALS_PATH (study, 오프셋 없는 현지 시각)
               -> 목록 -> 재로그인A -> GET 상세(긍정 대조, revision 확인)
@@ -95,11 +95,28 @@ fn_login() {
     "로그인 응답에 accessToken 존재"
 }
 
+# 2단계 준비 확인(제품 경로): 워밍업 계정을 한 번 만들고 로그인한 뒤, 보호된 journal 목록 GET 을
+# 503 동안 재시도한다. 인증 없는 GET 은 Gateway 401 에서 끝나 wake 를 일으키지 않는다.
+# 워밍업 가입이 503 을 받으면 측정 무효(INVALID)다. 가입은 재시도하지 않는다(중복 생성 방지).
+finance_product_ready() {
+  local body auth
+  fn_signup warm
+  body="$(body_file --arg u "$FN_EMAIL" --arg p "$FN_PW" '{userId:$u,password:$p}')"
+  product_probe warmup-product-login POST "$LOGIN_PATH" "200" \
+    -H 'Content-Type: application/json' --data-binary "@$body"
+  require_json warmup-product-login POST "$LOGIN_PATH" "$REQ_BODY" "워밍업 로그인 응답"
+  FN_ACCESS="$(jq -r '(.data // .).accessToken // empty' "$REQ_BODY")"
+  assert_that warmup-product-login POST "$LOGIN_PATH" "$([[ -n "$FN_ACCESS" ]] && echo 0 || echo 1)" \
+    "워밍업 로그인 응답에 accessToken 존재"
+  auth="$(auth_file "$FN_ACCESS")"
+  product_probe warmup-product-journals GET "$JOURNALS_PATH" "200" -H "@$auth"
+}
+
 # ---------------------------------------------------------------- ratelimit
 phase_ratelimit() {
   local empty_body login_body
   empty_body="$(body_file -n '{}')"
-  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400 422"
+  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400"
 
   login_body="$(body_file --arg u "x$PREFIX" --arg p "$(new_password)" '{userId:$u,password:$p}')"
   limit_check login-limit "$LOGIN_PATH" "$login_body" 10 "401"
@@ -185,6 +202,7 @@ main() {
   require_tools
   start_run "$TARGET" "finance-$PHASE"
   wait_ready "$READY_PATH"
+  finance_product_ready
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;

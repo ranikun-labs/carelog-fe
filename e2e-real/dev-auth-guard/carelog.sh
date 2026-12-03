@@ -31,6 +31,7 @@ REFRESH_PATH="/api/v1/auth/refresh"
 CUSTOMERS_PATH="/api/v1/users/customers"
 EVENTS_PATH="/api/v1/customer-events"
 READY_PATH="$CUSTOMERS_PATH"
+PRODUCT_READY_PATH="/api/v1/users/managers"
 
 usage() {
   # 파일 머리의 주석 블록만 출력한다.
@@ -60,8 +61,9 @@ print_plan() {
   cat <<PLAN
 [dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
-  준비 확인: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
-  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400/422) -> 7회째 429
+  준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
+  준비 확인 2단계: GET /api/v1/users/managers (공개, 200/401/403 이면 준비 완료, 503 재시도)
+  ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
              -> 같은 액세스 토큰 GET 401 -> POST $REFRESH_PATH 이전 토큰 404
@@ -92,7 +94,7 @@ cl_signup() {
   body="$(body_file --arg u "$CL_USER" --arg e "$CL_USER@example.test" --arg p "$CL_PW" \
     '{userId:$u,email:$e,password:$p,name:"RPL202 synthetic"}')"
   req POST "$SIGNUP_PATH" "signup-$label" -H 'Content-Type: application/json' \
-    -H "Idempotency-Key: $(new_key)" --data-binary "@$body"
+    -H "Idempotency-Key: $(new_uuid4)" --data-binary "@$body"
   expect "signup-$label" POST "$SIGNUP_PATH" "2xx" "합성 계정 $label 가입"
 }
 
@@ -113,9 +115,8 @@ cl_login() {
 phase_ratelimit() {
   local empty_body
   empty_body="$(body_file -n '{}')"
-  # 가입: 빈 본문. Worker 는 업스트림 전에 세므로 7번째는 429. 1~6번은 계정을 만들지 않는다.
-  # 기대 400/422 는 UNKNOWN(실행 전 확인). 다르면 FAIL 로 드러난다.
-  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400 422" -H "Idempotency-Key: $(new_key)"
+  # 가입: 빈 본문. Worker 는 업스트림 전에 세므로 7번째는 429. 1~6번은 계정을 만들지 않고 400 을 받는다(코드 확인).
+  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400" -H "Idempotency-Key: $(new_uuid4)"
 
   local login_body
   login_body="$(body_file --arg u "x$PREFIX" --arg p "$(new_password)" '{userId:$u,password:$p}')"
@@ -146,8 +147,10 @@ phase_logout() {
   req POST "$REFRESH_PATH" "refresh-after-logout" -H 'Content-Type: application/json' --data-binary "@$body"
   expect refresh-after-logout POST "$REFRESH_PATH" "404" "로그아웃 후 이전 refresh 토큰 404 (세션 없음)"
   require_json refresh-after-logout POST "$REFRESH_PATH" "$REQ_BODY" "refresh 거부 응답"
+  # REFRESH_TOKEN_NOT_FOUND (IdentityHttpExceptionHandler) 의 상태와 메시지를 함께 확인한다
   assert_that refresh-after-logout POST "$REFRESH_PATH" \
-    "$(jq -e '.status == 404' "$REQ_BODY" >/dev/null 2>&1; echo $?)" "거부 응답 envelope status 404"
+    "$(jq -e '.status == 404 and .message == "Refresh Token을 찾을 수 없습니다."' "$REQ_BODY" >/dev/null 2>&1; echo $?)" \
+    "거부 응답이 REFRESH_TOKEN_NOT_FOUND(404, 세션 없음) 와 일치"
 }
 
 # ---------------------------------------------------------------- regression
@@ -222,6 +225,9 @@ main() {
   require_tools
   start_run "$TARGET" "carelog-$PHASE"
   wait_ready "$READY_PATH"
+  # 2단계: Carelog 제품 경로(carelog-be) 503 -> wake 를 기다린다. 공개 경로, 인증 없음.
+  # 기대 상태는 UNKNOWN(401/403/200 중 하나면 준비된 것으로 본다). 그 밖은 FAIL.
+  product_probe warmup-product GET "$PRODUCT_READY_PATH" "200 401 403"
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;

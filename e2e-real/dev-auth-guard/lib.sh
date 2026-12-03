@@ -38,7 +38,9 @@ cleanup() {
     rm -rf -- "${WORK_DIR:?}"
   fi
 }
-trap cleanup EXIT INT TERM HUP
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
+trap 'cleanup; exit 129' HUP
 
 fail_exit() {
   echo "FAIL: $*" >&2
@@ -151,7 +153,15 @@ body_file() {
 
 new_key() { printf 'rpl202-%s' "$(openssl rand -hex 12)"; }
 new_suffix() { openssl rand -hex 4; }
-new_password() { printf 'Rpl202!%s' "$(openssl rand -hex 12)"; }
+# 15자: Carelog 8~20 code point, Finance 10~72 byte + 영문·숫자 포함을 모두 만족한다.
+new_password() { printf 'Rpl202!%s' "$(openssl rand -hex 4)"; }
+# Carelog 가입 Idempotency-Key: 소문자 UUID v4 만 허용된다(Core 계약).
+new_uuid4() {
+  local h v
+  h="$(openssl rand -hex 16)"
+  v=(8 9 a b)
+  printf '%s-%s-4%s-%s%s-%s' "${h:0:8}" "${h:8:4}" "${h:13:3}" "${v[RANDOM % 4]}" "${h:17:3}" "${h:20:12}"
+}
 # DEV 데이터 기록용 시각. Finance 서버 계약: 오프셋 없는 현지 시각 + IANA 시간대.
 finance_local_now() { TZ=Asia/Seoul date +%Y-%m-%dT%H:%M:%S; }
 utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -180,6 +190,34 @@ wait_ready() {
   done
   record warmup GET "$path" "$REQ_CODE" "FAIL: ${READY_MAX_ATTEMPTS}회 안에 준비되지 않음"
   fail_exit "원점 준비 시간 초과"
+}
+
+# 2단계 준비 확인: 제품 경로 요청을 503/502/504/000 동안 예산 안에서 재시도한다.
+# 503 은 wake 신호이므로 기다리면 제품이 올라온다. 예산을 넘기면 INVALID(측정 무효).
+# 인자: STEP METHOD PATH "OK_STATUSES" [curl 인자...]   (성공하면 REQ_BODY 는 그 응답)
+product_probe() {
+  local step="$1" method="$2" path="$3" ok="$4" n=0
+  shift 4
+  while (( n < READY_MAX_ATTEMPTS )); do
+    n=$((n + 1))
+    req "$method" "$path" "$step-$n" "$@"
+    case "$REQ_CODE" in
+      000 | 502 | 503 | 504)
+        record "$step-$n" "$method" "$path" "$REQ_CODE" "WARM-UP: 제품 준비 전 응답, 재시도"
+        sleep "$READY_INTERVAL_SECONDS"
+        ;;
+      *)
+        if [[ " $ok " == *" $REQ_CODE "* ]]; then
+          record "$step" "$method" "$path" "$REQ_CODE" "PASS: 제품 경로 준비 확인 (시도 $n)"
+          return 0
+        fi
+        record "$step" "$method" "$path" "$REQ_CODE" "FAIL: 제품 준비 확인 중 기대 밖 응답 (기대 $ok)"
+        fail_exit "$step 기대 밖 응답 HTTP $REQ_CODE"
+        ;;
+    esac
+  done
+  record "$step" "$method" "$path" "$REQ_CODE" "INVALID: 제품 준비 예산 ${READY_MAX_ATTEMPTS}회 초과 (마지막 $REQ_CODE), 잠시 후 재실행"
+  invalid_exit "$step 준비 예산 초과"
 }
 
 # 한도 점검: 새 창을 기다린 뒤 1..N 은 기대 상태(429 아님), N+1 은 429 여야 한다.
