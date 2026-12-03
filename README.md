@@ -148,9 +148,11 @@ desktop composition.
 - 회귀(Carelog): 가입A -> 고객 저장 -> 본인 PATCH(긍정 대조) -> 재조회 -> 이벤트 저장·목록 -> refresh 후 재조회 -> 가입B -> B의 GET/PATCH 404 -> A가 같은 값으로 다시 읽는지 확인.
 - 회귀(Finance): 가입A -> journal 저장(`occurredAt`은 오프셋 없는 현지 시각, `timeZone`은 `Asia/Seoul`) -> 재로그인 후 상세(최상위 `revision`) -> 가입B -> B의 상세 404, 삭제 403/404 -> A가 같은 id·제목·revision으로 다시 읽는지 확인.
 
-**준비 확인 (2단계)**
-- 1단계: 인증 없는 보호 API GET이 Gateway에서 401을 받는지 본다. 이 단계는 Gateway와 JWT 필터가 살아 있다는 것만 증명한다. 제품 wake는 일으키지 않는다.
-- 2단계(제품 경로): Carelog는 공개 경로 `GET /api/v1/users/managers`, Finance는 워밍업 계정으로 로그인한 뒤 `GET /api/finance/journals`를 본다. 503은 wake 신호이므로 예산(최대 24회 × 15 s, 6분) 안에서 재시도한다. 예산을 넘기면 INVALID(종료 3)로 끝나며 FAIL이 아니다.
+**준비 확인 (측정 전, 쓰기 없음 또는 준비용 1회)**
+- 1단계: 인증 없는 보호 API GET이 Gateway에서 401을 받는지 본다. Gateway와 JWT 필터가 살아 있다는 것만 증명한다. 제품 wake는 일으키지 않는다. 000/502/503/504는 재시도(최대 24회 × 15 s).
+- 2단계(Core, 쓰기 없음): Carelog는 `POST /api/v1/auth/refresh`에 무효 토큰을 보내 401 "유효하지 않은 Refresh Token입니다."를 기대한다. Finance는 존재하지 않는 계정으로 `POST` 로그인해 401 "Invalid credentials."를 기대한다. Core 500은 이 단계에서만 재시도한다. 재시도는 61 s 간격·최대 5회로 두어 refresh 한도(20/60)·로그인 한도(10/60)를 넘기지 않게 했다. Finance는 이 뒤 61 s를 기다린 다음 워밍업 가입을 한다.
+- 3단계(제품 경로): Carelog는 `GET /api/v1/users/managers/rpl202-probe`(인증 없음)에 carelog-be 401 "인증이 필요합니다. 로그인 후 다시 시도해주세요."를 기대한다. `GET /api/v1/users/managers` 기본 경로는 POST 전용이라 GET 준비 확인에 쓰지 않는다. Finance는 워밍업 계정으로 로그인한 뒤 `GET /api/finance/journals`를 본다. 000/502/503/504는 wake 신호로 보고 예산(최대 24회 × 15 s, 6분) 안에서 재시도한다. 500은 준비 전 응답이 아니라 FAIL(종료 1)이다.
+- 예산을 넘기면 INVALID(종료 3)로 끝나며 FAIL이 아니다. 준비 확인 어느 단계든 같은 규칙을 쓴다.
 - 워밍업 가입이 503을 받으면 측정 무효다. 가입은 재시도하지 않는다(중복 생성 방지). POST 결과가 불확실한 경우도 재시도하지 않는다.
 - 측정 중 000/502/503/504가 나오면 INVALID로 중단한다. 다시 실행하기 전에 한도 창이 풀리도록 1분 이상 기다린다.
 
@@ -166,7 +168,7 @@ desktop composition.
 
 **UNKNOWN (실행 전 확인)**
 - Finance `PUBLIC_ORIGIN`은 wrangler secret이라 레포에서 확인할 수 없다. Worker는 요청 URL의 origin이 `PUBLIC_ORIGIN`과 같은지 강제하므로, 실제 값이 `https://finance-harness-fe-dev.ranikunlabs.workers.dev`가 아니면 Finance 요청이 403이 된다. 스크립트는 값을 가정하지 않고 Origin 헤더로 이 URL을 보낸다.
-- Carelog 제품 준비 경로 `GET /api/v1/users/managers`의 기대 상태(200/401/403 중 하나로 가정).
+- Carelog 제품 준비 경로 `GET /api/v1/users/managers/rpl202-probe`의 기대 401 메시지는 carelog-be 인증 필터 문구를 따른 것이다. DEV에서는 아직 확인하지 않았고 mock에서만 검증했다.
 - Gateway 429와 Worker 429의 구분은 하지 않는다(아래 PROD 목록 참고).
 
 **소유**
@@ -176,10 +178,9 @@ desktop composition.
 **PROD 전 보강 항목 (이번 범위에서 뺀 것)**
 - 한도 복구 확인: 429 뒤 61 s를 기다렸을 때 다음 요청이 다시 통과하는지 확인하지 않는다.
 - Worker 429와 Gateway 429 구분: 응답 헤더·본문으로 어느 계층이 막았는지 판정하지 않는다. 429는 Worker 기준(N+1 번째)으로만 본다.
-- 준비 확인 2단계의 Carelog 공개 경로 기대 상태는 코드로 확정하지 않았다(위 UNKNOWN).
 - 프로세스 인자 노출 방지: `jq --arg`, `curl -H`에 비밀번호·토큰이 명령행으로 나갈 수 있다. 합성 계정과 단일 사용자 클라우드 세션을 전제로 뺐다. 인증 헤더는 파일로 넘긴다.
 - 대규모 mock 테스트 확장: 현재 mock 테스트는 핵심 경로만 본다.
-- Carelog 이벤트의 타 계정 차단은 확인하지 않는다(기대 상태가 코드로 확정되지 않아서).
+- Carelog 이벤트의 타 계정 차단은 이번 실행 범위 밖이다. 코드상 기대는 404(`CUSTOMER_EVENT_NOT_FOUND` / `CUSTOMER_NOT_FOUND`)이며 이번 실행에서는 확인하지 않는다.
 - shellcheck 미실행(도구 없음). `bash -n`만 통과.
 
 ## Design Foundation
