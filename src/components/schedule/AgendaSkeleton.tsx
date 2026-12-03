@@ -10,7 +10,7 @@ export function AgendaSkeleton() {
       aria-label={t('schedule.loadingLabel')}
       className="px-4 pt-4 pb-6 md:px-6"
     >
-      <div className="bg-inset rounded-card divide-card divide-y p-1" aria-hidden="true">
+      <div className="bg-card rounded-card divide-card divide-y p-1" aria-hidden="true">
         {[1, 2, 3].map((item) => (
           <div key={item} className="flex min-h-20 gap-3 px-5 py-3 motion-safe:animate-pulse">
             <div className="bg-control rounded-badge h-5 w-[4.75rem] shrink-0" />

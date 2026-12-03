@@ -69,7 +69,7 @@ describe('customer event loading states', () => {
     });
     renderDetail();
     expect(
-      screen.getByText('최신 일정을 확인하지 못해 이전에 불러온 내용을 표시합니다.'),
+      screen.getByText('최신 일정을 확인하지 못해 이전에 불러온 내용을 표시해요.'),
     ).toBeVisible();
     expect(screen.getByRole('heading', { name: '다음 일정' })).toBeVisible();
   });
@@ -91,7 +91,7 @@ describe('customer event loading states', () => {
   it('shows known saved events as partial after an unsuccessful lookup', () => {
     eventState.events = SCHEDULE_FIXTURE.events;
     renderDetail();
-    expect(screen.getByText('전체 일정을 불러오지 못해 확인된 일정만 표시합니다.')).toBeVisible();
+    expect(screen.getByText('전체 일정을 불러오지 못해 확인된 일정만 표시해요.')).toBeVisible();
     expect(document.querySelector('[data-customer-history]')).toBeNull();
   });
 });

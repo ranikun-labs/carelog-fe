@@ -116,7 +116,7 @@ describe('CustomerForm', () => {
 
     submitForm();
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '세션이 만료되었습니다. 잠시 후 다시 시도해 주세요.',
+      '세션이 만료됐어요. 잠시 후 다시 시도해 주세요.',
     );
 
     submitForm();

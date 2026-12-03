@@ -56,7 +56,7 @@ export function DateSection({
       </header>
 
       {section.events.length > 0 ? (
-        <ol className="bg-inset rounded-card divide-card divide-y p-1">
+        <ol className="bg-card rounded-card divide-card divide-y p-1">
           {section.events.map((event) => (
             <li key={event.id}>
               <AgendaRow

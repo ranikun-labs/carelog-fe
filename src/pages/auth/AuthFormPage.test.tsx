@@ -48,7 +48,7 @@ it('routes signup success to the canonical Customers empty flow', async () => {
     target: { value: 'fixture-secret' },
   });
   fireEvent.click(screen.getByRole('button', { name: '회원가입' }));
-  expect(await screen.findByText('아직 고객이 없습니다')).toBeVisible();
+  expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();
 });
 
 it('shows a generic fixture failure and preserves entered values', async () => {
@@ -58,7 +58,7 @@ it('shows a generic fixture failure and preserves entered values', async () => {
   fireEvent.change(account, { target: { value: 'wrong-account' } });
   fireEvent.change(secret, { target: { value: 'wrong-secret' } });
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('계정 정보를 확인할 수 없습니다');
+  expect(await screen.findByRole('alert')).toHaveTextContent('계정 정보를 확인할 수 없어요');
   expect(account).toHaveValue('wrong-account');
   expect(secret).toHaveValue('wrong-secret');
 });
@@ -156,11 +156,11 @@ it('offers a same-content retry after the registration retry budget runs out', a
   await fillValidSignup();
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    '지금은 회원가입을 처리할 수 없습니다',
+    '지금은 회원가입을 처리할 수 없어요',
   );
   fireEvent.click(screen.getByRole('button', { name: '같은 내용으로 다시 시도' }));
 
-  expect(await screen.findByText('아직 고객이 없습니다')).toBeVisible();
+  expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();
   expect(signup).toHaveBeenCalledTimes(2);
   expect(signup.mock.calls[1]).toEqual(signup.mock.calls[0]);
 });
@@ -174,7 +174,7 @@ it('warns that edited details start a new request and hides the same-content ret
   fireEvent.change(screen.getByLabelText('이름'), { target: { value: '이치료' } });
 
   expect(screen.queryByRole('button', { name: '같은 내용으로 다시 시도' })).not.toBeInTheDocument();
-  expect(screen.getByText(/새 가입 요청으로 처리됩니다/)).toBeVisible();
+  expect(screen.getByText(/새 가입 요청으로 처리돼요/)).toBeVisible();
   expect(signup).toHaveBeenCalledTimes(1);
 });
 

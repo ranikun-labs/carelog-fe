@@ -74,7 +74,7 @@ describe('CustomerDetailPage', () => {
 
   it('renders the app not-found surface for an unknown customer id', () => {
     renderAt('does-not-exist');
-    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
     expect(screen.queryByText('does-not-exist')).not.toBeInTheDocument();
   });
 

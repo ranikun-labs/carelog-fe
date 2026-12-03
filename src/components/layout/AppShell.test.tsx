@@ -22,7 +22,7 @@ describe('AppShell', () => {
     const adaptiveHost = content.closest('[data-adaptive-host]');
 
     expect(appHost).toHaveClass('w-full', 'bg-page');
-    expect(appContent).toHaveClass('flex-1', 'bg-surface');
+    expect(appContent).toHaveClass('flex-1', 'bg-page');
     expect(adaptiveHost).toHaveAttribute('data-adaptive-mode', 'single');
     expect(appHost).not.toBe(appContent);
   });
