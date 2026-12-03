@@ -169,6 +169,7 @@ export interface Messages {
     network: string;
     protocol: string;
     loadNetwork: string;
+    cancelUnconfirmed: string;
     loadProtocol: string;
     configuration: string;
     unknown: string;

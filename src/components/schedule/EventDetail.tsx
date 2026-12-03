@@ -3,7 +3,10 @@ import { Link } from 'react-router';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import {
+  getCarelogCancelMessageKey,
+  getCarelogMessageKey,
+} from '@/integrations/carelog/errorMapping';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 import {
   EventForm,
@@ -138,7 +141,7 @@ export function EventDetail({
     try {
       await onCancelEvent();
     } catch (error: unknown) {
-      setActionError(t(getCarelogMessageKey(error)));
+      setActionError(t(getCarelogCancelMessageKey(error)));
     } finally {
       cancelLockRef.current = false;
       setIsActionPending(false);

@@ -29,6 +29,7 @@ export type CarelogMessageKey =
   | 'carelog.protocol'
   | 'carelog.loadNetwork'
   | 'carelog.loadProtocol'
+  | 'carelog.cancelUnconfirmed'
   | 'carelog.configuration'
   | 'carelog.unknown';
 
@@ -101,4 +102,11 @@ export function getCarelogLoadMessageKey(error: unknown): CarelogMessageKey {
     default:
       return getCarelogMessageKey(error);
   }
+}
+
+/** 일정 취소 실패용. 취소는 입력이 없는 상태 변경이라, 네트워크·응답 오류는 저장 문구 대신 상태 확인 문구를 쓴다. */
+export function getCarelogCancelMessageKey(error: unknown): CarelogMessageKey {
+  const code = classifyCarelogError(error);
+  if (code === 'NETWORK' || code === 'PROTOCOL') return 'carelog.cancelUnconfirmed';
+  return getCarelogMessageKey(error);
 }
