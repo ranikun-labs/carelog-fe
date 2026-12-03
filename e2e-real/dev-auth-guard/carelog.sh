@@ -221,6 +221,17 @@ phase_regression() {
   get_customer owner-read-after-cross "$auth" "$cid" "$marker-edited"
 }
 
+carelog_core_ready() {
+  # 2단계: Core 준비 확인. 쓰기 없는 무효 refresh 토큰 요청. Core 가 JSON 500 을 내는 콜드 상태는 여기서만 재시도한다.
+  local bogus
+  bogus="$(body_file --arg t "bogus-$PREFIX" '{refreshToken:$t}')"
+  # Core 재시도는 창(61 s)마다 1회 + 최대 5회: refresh 한도(20/60) 를 넘지 않게 한다.
+  # local 로 둬서 제품 준비 단계(기본 24x15 s)에 값이 새지 않게 한다.
+  local PROBE_BUDGET=5 PROBE_INTERVAL="$WINDOW_SECONDS"
+  probe_until warmup-core POST "$REFRESH_PATH" "000 500 502 503 504" 401 "$CORE_READY_MSG" \
+    -H 'Content-Type: application/json' --data-binary "@$bogus"
+}
+
 main() {
   parse_args "$@"
   if (( DRY_RUN )); then
@@ -230,13 +241,7 @@ main() {
   require_tools
   start_run "$TARGET" "carelog-$PHASE"
   wait_ready "$READY_PATH"
-  # 2단계: Core 준비 확인. 쓰기 없는 무효 refresh 토큰 요청. Core 가 JSON 500 을 내는 콜드 상태는 여기서만 재시도한다.
-  local bogus
-  bogus="$(body_file --arg t "bogus-$PREFIX" '{refreshToken:$t}')"
-  # Core 재시도는 창(61 s)마다 1회 + 최대 5회: refresh 한도(20/60) 를 넘지 않게 한다.
-  local PROBE_BUDGET=5 PROBE_INTERVAL="$WINDOW_SECONDS"
-  probe_until warmup-core POST "$REFRESH_PATH" "000 500 502 503 504" 401 "$CORE_READY_MSG" \
-    -H 'Content-Type: application/json' --data-binary "@$bogus"
+  carelog_core_ready
   # 3단계: carelog-be 준비 확인. 공개 managers 의 하위 경로는 인증이 필요해 carelog-be 401 을 낸다.
   probe_until warmup-product GET "$PRODUCT_READY_PATH" "000 502 503 504" 401 "$PRODUCT_READY_MSG"
 
