@@ -355,7 +355,7 @@ export function CustomerDetailPage({
             </p>
           ) : null}
           {detailFailed ? (
-            <div className="bg-inset rounded-inset mt-8 space-y-3 p-4">
+            <div className="bg-card rounded-inset mt-8 space-y-3 p-4">
               <p role="alert" className="type-body text-danger font-semibold break-keep">
                 {eventStore?.detailError
                   ? t(getCarelogMessageKey(eventStore.detailError))

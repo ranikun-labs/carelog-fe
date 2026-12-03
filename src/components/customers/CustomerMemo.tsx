@@ -16,7 +16,7 @@ export function CustomerMemo({ memo }: CustomerMemoProps) {
       </h2>
       <p
         data-testid="customer-memo-copy"
-        className="type-reading text-text-body bg-inset rounded-inset mt-2 line-clamp-3 p-4 wrap-anywhere break-keep"
+        className="type-reading text-text-body bg-card rounded-inset mt-2 line-clamp-3 p-4 wrap-anywhere break-keep"
       >
         {normalizedMemo}
       </p>
