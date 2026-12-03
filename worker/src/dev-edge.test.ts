@@ -956,6 +956,20 @@ describe('DEV same-origin edge auth POST rate limit budgets', () => {
   });
 });
 
+describe('wrangler.jsonc upstream timeout', () => {
+  it('sets the DEV upstream timeout to 30 s so a cold-wake first signup is not cut', () => {
+    const source = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8');
+    const json = source
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .join('\n')
+      .replace(/,(\s*[}\]])/g, '$1');
+    const config = JSON.parse(json) as { vars: Record<string, string> };
+
+    expect(config.vars.UPSTREAM_TIMEOUT_MS).toBe('30000');
+  });
+});
+
 describe('wrangler.jsonc auth rate limit bindings', () => {
   it('declares the per-path limits the edge expects, all on a 60 s period', async () => {
     const source = readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8');
