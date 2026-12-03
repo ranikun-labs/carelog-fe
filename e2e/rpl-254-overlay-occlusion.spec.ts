@@ -60,17 +60,126 @@ for (const failure of ['NETWORK', 'SERVER'] as const) {
   });
 }
 
-test('save toast does not cover the upcoming section on customer detail', async ({ page }) => {
-  await submitCustomerEvent(page, `toast occlusion ${page.viewportSize()?.width}`);
+const SAVED_NOTICE = '[data-event-saved-notice] p';
+const UPCOMING_TITLE = '#customer-upcoming-title';
+const ADD_EVENT_BUTTON = { name: '일정 추가', exact: true } as const;
 
-  const toast = page.locator('[data-event-saved-notice] p');
-  const upcoming = page.locator('[data-customer-upcoming]');
-  await expect(toast).toBeVisible();
-  await expect(upcoming).toBeVisible();
+async function saveFromCustomerDetail(page: Page, descriptor: string) {
+  await page.getByRole('button', ADD_EVENT_BUTTON).click();
+  const form = page.locator('[data-event-form]');
+  await form.locator('[data-event-field="descriptor"]').fill(descriptor);
+  await form.locator('[data-event-field="scheduledAt"]').fill('2099-12-01T10:00');
+  await form.locator('[data-event-form-submit]').click();
+}
 
-  const toastBox = await requireBox(toast);
-  const upcomingBox = await requireBox(upcoming);
-  const verticallyOverlapping =
-    toastBox.y < upcomingBox.y + upcomingBox.height && upcomingBox.y < toastBox.y + toastBox.height;
-  expect(verticallyOverlapping).toBe(false);
+async function topOf(locator: ReturnType<Page['locator']>) {
+  return (await requireBox(locator)).y;
+}
+
+// The save notice floats above the content. It must neither move the headings nor sit on them.
+for (const width of [375, 768, 1180]) {
+  test(`save notice does not move the upcoming heading or add button at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/app/customers/customer-tenant-1');
+    const heading = page.locator(UPCOMING_TITLE);
+    const addButton = page.getByRole('button', ADD_EVENT_BUTTON);
+    await expect(heading).toBeVisible();
+    await expect(addButton).toBeVisible();
+
+    // The save flow itself scrolls the detail page while the form closes (measured before the notice exists).
+    // "before" is therefore taken once the form is closed, so only the notice's own effect is compared.
+    const form = page.locator('[data-event-form]');
+    await saveFromCustomerDetail(page, `float ${width}`);
+    await expect(form).toBeHidden();
+    const before = [await topOf(heading), await topOf(addButton)];
+
+    const notice = page.locator(SAVED_NOTICE);
+    await expect(notice).toBeVisible();
+    const during = [await topOf(heading), await topOf(addButton)];
+
+    await expect(notice).toBeHidden({ timeout: 10_000 });
+    const after = [await topOf(heading), await topOf(addButton)];
+
+    expect(during).toEqual(before);
+    expect(after).toEqual(before);
+  });
+}
+
+// Phone: the notice ends above the bottom navigation. Tablet: no bottom navigation, so it sits above the screen edge.
+for (const width of [375, 768, 1180]) {
+  test(`save notice stays above the bottom navigation and lets clicks pass through at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/app/customers/customer-tenant-1');
+    await saveFromCustomerDetail(page, `hit ${width}`);
+    const notice = page.locator(SAVED_NOTICE);
+    await expect(notice).toBeVisible();
+    const noticeBox = await requireBox(notice);
+    const viewport = page.viewportSize();
+
+    const nav = page.locator('[data-bottom-navigation]');
+    if (await nav.isVisible()) {
+      const navBox = await requireBox(nav);
+      expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(navBox.y);
+    } else {
+      expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(viewport?.height ?? 0);
+    }
+
+    // Design system §1.6: the notice is pointer-events none, so a tap on its area reaches the element beneath it.
+    const hitBeneath = await page.evaluate(
+      ([px, py]) => {
+        const hit = document.elementFromPoint(px, py);
+        return {
+          hitsNotice: Boolean(hit?.closest('[data-event-saved-notice] p')),
+          exists: hit !== null,
+        };
+      },
+      [noticeBox.x + noticeBox.width / 2, noticeBox.y + noticeBox.height / 2],
+    );
+    expect(hitBeneath.exists).toBe(true);
+    expect(hitBeneath.hitsNotice).toBe(false);
+  });
+}
+
+test('save notice does not cover the upcoming heading or add button on customer detail', async ({
+  page,
+}) => {
+  await page.goto('/app/customers/customer-tenant-1');
+  await saveFromCustomerDetail(page, `cover ${page.viewportSize()?.width}`);
+  const notice = page.locator(SAVED_NOTICE);
+  await expect(notice).toBeVisible();
+  const noticeBox = await requireBox(notice);
+  const overlaps = async (locator: ReturnType<Page['locator']>) => {
+    const box = await requireBox(locator);
+    return box.y < noticeBox.y + noticeBox.height && noticeBox.y < box.y + box.height;
+  };
+  expect(await overlaps(page.locator(UPCOMING_TITLE))).toBe(false);
+  expect(await overlaps(page.getByRole('button', ADD_EVENT_BUTTON))).toBe(false);
+});
+
+// Codex MINOR: at 393x320, Enter in a focused field submits and the failure notice must not scroll the field away.
+test('narrow viewport Enter submit keeps the focused field visible when the failure notice appears', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 320 });
+  await injectCreateFailure(page, 'SERVER');
+  await page.goto('/app/customers/customer-tenant-1');
+  await page.getByRole('button', ADD_EVENT_BUTTON).click();
+  const form = page.locator('[data-event-form]');
+  const descriptor = form.locator('[data-event-field="descriptor"]');
+  await descriptor.fill('enter submit 393');
+  await form.locator('[data-event-field="scheduledAt"]').fill('2099-12-01T10:00');
+  await descriptor.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('[data-event-form-error]')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await requireBox(descriptor);
+      return box.y >= 0 && box.y + box.height <= 320;
+    })
+    .toBe(true);
 });

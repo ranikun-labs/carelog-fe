@@ -33,6 +33,8 @@
   --control: #e9ecef;
   --scrim: rgb(15 17 20 / 0.52);
   --overlay-shadow: 0 8px 28px rgb(15 17 20 / 0.16);
+  /* [DS] surface.overlay (bef51e9 semantic.light → palette.gray.0 #ffffff). 떠 있는 알림 배경. */
+  --surface-overlay: #ffffff;
 
   /* [FOUNDATION] 글자 */
   --text-body: #333d4b;
@@ -149,6 +151,8 @@
   --control: #2a2f35;
   --scrim: rgb(15 17 20 / 0.52);
   --overlay-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  /* [DS] surface.overlay (bef51e9 semantic.dark → palette.gray-dark.100 #22262b). */
+  --surface-overlay: #22262b;
 
   --text-body: #d1d6db;
   --text-secondary: #b4bcc5;
@@ -287,6 +291,7 @@
 
   /* [CARELOG] RPL-56 호환 이름 (PR-10에서 삭제) */
   --color-surface: var(--bg-surface);
+  --color-surface-overlay: var(--surface-overlay);
   --color-subtle: var(--bg-subtle);
   --color-text-primary: var(--text-primary);
   --color-status-neutral-foreground: var(--status-neutral-foreground);

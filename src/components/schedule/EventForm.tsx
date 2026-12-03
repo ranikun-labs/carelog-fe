@@ -72,6 +72,17 @@ interface EventFormProps {
   getNow?: () => Date;
 }
 
+/** 요소가 가장 가까운 스크롤(또는 잘라내는) 조상 안에서 완전히 보이는지. 조상이 없으면 창 기준. */
+function isFullyVisible(element: HTMLElement): boolean {
+  let scroller = element.parentElement;
+  while (scroller && getComputedStyle(scroller).overflowY === 'visible') {
+    scroller = scroller.parentElement;
+  }
+  const box = element.getBoundingClientRect();
+  const bounds = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+  return box.top >= bounds.top && box.bottom <= bounds.bottom;
+}
+
 export function EventForm({
   mode,
   customerName,
@@ -128,7 +139,20 @@ export function EventForm({
   // 새 문구가 생기면 스크롤 영역 안에서 보이는 자리로 가져온다.
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (displayedError) errorRef.current?.scrollIntoView({ block: 'nearest' });
+    const notice = errorRef.current;
+    if (!displayedError || !notice) return;
+    // 입력 중인 칸이 입력이나 배너 등장으로 가려졌으면 알림보다 먼저 그 칸을 보이게 한다.
+    // 좁은 화면(393x320)에서는 칸과 알림이 함께 들어가지 않는 경우가 있고, 이때 알림을 위로 스크롤하면
+    // 방금 Enter를 누른 칸이 화면 밖으로 밀려난다. 칸이 우선이고, 알림은 상단 배너가 같이 알린다.
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (focused && !isFullyVisible(focused)) {
+      focused.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (isFullyVisible(notice)) return;
+    notice.scrollIntoView({ block: 'nearest' });
+    // 알림을 보이게 하느라 입력칸이 밀려 나갔으면 다시 보이게 한다.
+    if (focused && !isFullyVisible(focused)) focused.scrollIntoView({ block: 'nearest' });
   }, [displayedError]);
   const remoteSaving = Boolean(session && saveKey && session.isSaving(saveKey));
   const saving = isSubmitting || remoteSaving;

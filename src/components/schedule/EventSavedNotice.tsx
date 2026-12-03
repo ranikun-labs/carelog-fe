@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CircleCheck } from 'lucide-react';
 
 import { formatAgendaDateTime, getAgendaCoordinate } from '@/components/schedule/agendaModel';
 import { useTranslation } from '@/i18n/I18nContext';
@@ -10,6 +11,12 @@ import {
 } from '@/state/EventStoreContext';
 
 const NOTICE_VISIBLE_MS = 6000;
+// 디자인 시스템 v1.1 §1.6·§1.7: 떠 있는 알림은 폰에서 하단 메뉴 위 space-8, 넓은 화면에서 화면 아래 space-16에 둔다.
+// 폰 하단 메뉴 높이는 BottomNavigation에서 min-h-14(56) + border-t(1) = 57px. 메뉴가 바뀌면 아래 bottom 클래스도 바꾼다.
+// bottom 클래스는 Tailwind가 소스에서 읽도록 문자열 그대로 쓴다(변수로 조립하면 생성되지 않는다).
+const PAGE_GUTTER_PX = 16; // layout-page-gutter (Compact)
+const WIDE_SCREEN_MIN_PX = 768; // md
+const WIDE_NOTICE_MAX_WIDTH_PX = 360; // §1.7 넓은 화면 최대 폭
 
 type ShownNotice = { seq: number; customerId: string | undefined; text: string };
 
@@ -20,6 +27,24 @@ function isInScope(notice: SavedNoticeRequest, customerId: string | undefined): 
 
 function isExpired(notice: SavedNoticeRequest): boolean {
   return Date.now() - notice.createdAt >= SAVED_NOTICE_MAX_AGE_MS;
+}
+
+type NoticeBox = { left: number; width: number };
+
+/**
+ * 알림이 속한 칸(두 칸이면 행동이 일어난 칸, 한 칸이면 본문 영역)의 가로 범위를 잰다.
+ * 폭은 칸 폭 − 2×페이지 여백, 넓은 화면에서는 최대 360. 가운데 맞춤.
+ */
+function measureNoticeBox(anchor: HTMLElement | null): NoticeBox | null {
+  const owner = anchor?.closest<HTMLElement>(
+    '[data-adaptive-pane], [data-adaptive-main], [data-app-content]',
+  );
+  if (!owner) return null;
+  const rect = owner.getBoundingClientRect();
+  const available = rect.width - PAGE_GUTTER_PX * 2;
+  const isWide = window.innerWidth >= WIDE_SCREEN_MIN_PX;
+  const width = Math.max(0, isWide ? Math.min(available, WIDE_NOTICE_MAX_WIDTH_PX) : available);
+  return { left: rect.left + (rect.width - width) / 2, width };
 }
 
 /**
@@ -36,25 +61,15 @@ function isExpired(notice: SavedNoticeRequest): boolean {
  *
  * 컨테이너는 항상 렌더한다(높이 0). 라이브 영역이 나중에 생기면 스크린리더가 놓치기 때문이다.
  */
-export function EventSavedNotice({
-  className,
-  customerId,
-  inFlow = false,
-}: {
-  className?: string;
-  customerId?: string;
-  /**
-   * true면 문장이 아래 내용을 밀어 내린다(겹치지 않음). 기본(false)은 아래 내용 위에 겹쳐 보인다.
-   * 고객 상세는 바로 아래 "다음 일정" 제목을 가리지 않도록 true를 쓴다. 일정 화면은 행을 밀지 않으려고 기본값을 둔다.
-   */
-  inFlow?: boolean;
-}) {
+export function EventSavedNotice({ customerId }: { customerId?: string }) {
   const { locale, t } = useTranslation();
   const store = useOptionalEventStore();
   const notice = store?.savedNotice ?? null;
   const consume = store?.consumeSavedNotice;
   const getEvent = store?.getEvent;
   const [shown, setShown] = useState<ShownNotice | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<NoticeBox | null>(null);
 
   // 6. 고객이 바뀌면 이전 고객의 문장을 지운다. render 중 조정이라 effect 안 setState가 아니다.
   if (shown && shown.customerId !== customerId) setShown(null);
@@ -95,20 +110,31 @@ export function EventSavedNotice({
     return () => window.clearTimeout(timeoutId);
   }, [shown]);
 
+  // 알림이 뜰 때 칸 범위를 잰다(보이기 직전이라 첫 프레임부터 맞다). 창 크기가 바뀌면 다시 잰다.
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const update = () => setBox(measureNoticeBox(containerRef.current));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [shown]);
+
+  // 컨테이너는 높이 0이라 본문 흐름을 밀지 않는다. 문장은 fixed로 떠서 본문 위에 놓이고 클릭은 통과한다.
+  // 밀면 방금 누른 자리의 행이 바뀌어 잘못 고르게 되므로 흐름 밖에 둔다. 위치는 설계 §1.6을 따르고, 제목·버튼을 가리지 않는지는 e2e로 확인한다.
   return (
-    // 기본(inFlow=false): 컨테이너는 높이 0이다. 문장은 아래로 겹쳐 보이고(absolute) 클릭은 통과한다(pointer-events-none).
-    // inFlow=true: 컨테이너가 흐름에 들어가 문장이 보일 때 아래 내용을 민다.
-    // 그래서 저장 직후 고정 영역이나 일정 행을 밀지 않는다. 밀면 방금 누른 자리의 행이 바뀌어 잘못 선택된다.
-    <div role="status" data-event-saved-notice className={inFlow ? undefined : 'relative h-0'}>
+    <div role="status" data-event-saved-notice ref={containerRef} className="h-0">
       {shown ? (
         <p
           key={shown.seq}
+          style={box ? { left: box.left, width: box.width } : undefined}
           className={cn(
-            'bg-success-bg text-success rounded-inset type-label pointer-events-none px-3 py-2 break-keep',
-            inFlow ? 'block' : 'absolute inset-x-0 top-full z-30',
-            className,
+            'bg-surface-overlay text-foreground type-body rounded-inset shadow-overlay pointer-events-none fixed z-30 flex items-center gap-2 px-4 py-3 font-semibold break-keep',
+            box ? null : 'inset-x-4',
+            // 폰: 57(하단 메뉴) + 8(space-8). 넓은 화면: 16(space-16). 둘 다 안전 영역을 더한다.
+            'bottom-[calc(65px+env(safe-area-inset-bottom))] md:bottom-[calc(16px+env(safe-area-inset-bottom))]',
           )}
         >
+          <CircleCheck aria-hidden="true" className="text-success size-5 shrink-0" />
           {shown.text}
         </p>
       ) : null}
