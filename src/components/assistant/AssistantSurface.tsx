@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { AssistantAdapter, AssistantResult } from '@/assistant/assistantAdapter';
@@ -36,6 +37,7 @@ export function AssistantSurface({
   onSaveCustomerMemo,
   onSaveEventMemo,
 }: AssistantSurfaceProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { locale, t } = useTranslation();
   const draftStore = useOptionalCustomerFormDraft();
   const contextKey = getAssistantContextKey(context.navigation.context);
@@ -167,7 +169,10 @@ export function AssistantSurface({
       className="flex h-full flex-col"
     >
       <PageHeader title={t('assistant.title')} backLabel={t('assistant.back')} onBack={onBack} />
-      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+      <div
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
+        className="flex-1 overflow-y-auto p-4 md:p-6"
+      >
         <AdaptiveSurfaceContent policy="readable">
           <section
             data-assistant-context

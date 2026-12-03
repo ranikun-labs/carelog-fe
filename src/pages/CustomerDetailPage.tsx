@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -53,6 +54,7 @@ export function CustomerDetailPage({
   memo,
   onCreateEvent,
 }: CustomerDetailPageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { customerId: routeCustomerId = '' } = useParams();
   const customerId = customerIdProp ?? routeCustomerId;
   const { t } = useTranslation();
@@ -313,7 +315,7 @@ export function CustomerDetailPage({
       />
       <div
         ref={scrollSurfaceRef}
-        data-scroll-surface
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
         data-root-scroll-surface="customers-detail"
         className="flex-1 overflow-y-auto p-4 md:p-6"
       >

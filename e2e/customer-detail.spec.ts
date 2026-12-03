@@ -21,7 +21,11 @@ async function expectCustomerDetailShell(page: Page) {
   }
 
   const twoPane = viewport!.width >= 1100 && viewport!.height < viewport!.width;
-  await expect(page.locator('[data-scroll-surface]')).toHaveCount(twoPane ? 2 : 1);
+  await expect(page.locator('[data-scroll-surface]')).toHaveCount(1);
+  await expect(page.locator('[data-scroll-surface]')).toHaveAttribute(
+    'data-root-scroll-surface',
+    'customers-detail',
+  );
   await expect(page.locator('main')).toHaveCount(1);
 
   const contentBox = await page.locator('[data-app-content]').boundingBox();

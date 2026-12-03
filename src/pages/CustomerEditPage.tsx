@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
@@ -16,6 +17,7 @@ import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 
 export function CustomerEditPage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { customerId = '' } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -92,7 +94,10 @@ export function CustomerEditPage() {
         backLabel={t('customers.back')}
         onBack={() => navigate(buildAppCustomerDetailPath(currentCustomer.id))}
       />
-      <div className="flex-1 scroll-pb-28 overflow-y-auto p-6">
+      <div
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
+        className="flex-1 scroll-pb-28 overflow-y-auto p-6"
+      >
         <CustomerForm
           mode="edit"
           saveKey={saveKey}

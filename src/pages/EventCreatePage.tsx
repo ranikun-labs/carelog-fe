@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -35,6 +36,7 @@ export interface EventCreatePageProps {
 }
 
 export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -200,7 +202,7 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
         onBack={returnToSchedule}
       />
       <div
-        data-scroll-surface
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
         data-root-scroll-surface="event-create"
         className="flex-1 scroll-pb-28 overflow-y-auto p-4 md:p-6"
       >

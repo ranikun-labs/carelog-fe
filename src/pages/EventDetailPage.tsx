@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 
@@ -55,6 +56,7 @@ export function EventDetailPage({
   onCancelEvent,
   onOccurEvent,
 }: EventDetailPageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { eventId: routeEventId = '' } = useParams();
   const eventId = eventIdProp ?? routeEventId;
   const { t } = useTranslation();
@@ -256,7 +258,7 @@ export function EventDetailPage({
       />
       <div
         ref={scrollSurfaceRef}
-        data-scroll-surface
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
         data-root-scroll-surface="event-detail"
         className="flex-1 overflow-y-auto p-4 md:p-6"
       >

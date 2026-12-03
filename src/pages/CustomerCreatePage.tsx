@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -14,6 +15,7 @@ import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 
 export function CustomerCreatePage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const navigate = useNavigate();
   // 저장 응답이 떠난 뒤 도착할 수 있다. 떠난 화면은 상세로 되돌리지 않는다.
@@ -61,7 +63,10 @@ export function CustomerCreatePage() {
         backLabel={t('customers.back')}
         onBack={() => navigate(buildAppCustomersPath())}
       />
-      <div className="flex-1 scroll-pb-28 overflow-y-auto p-6">
+      <div
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
+        className="flex-1 scroll-pb-28 overflow-y-auto p-6"
+      >
         <CustomerForm
           mode="create"
           draftKey="create"

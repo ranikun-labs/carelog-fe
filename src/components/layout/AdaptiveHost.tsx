@@ -30,6 +30,7 @@ import {
 } from '@/constants/routes';
 import {
   AdaptiveHostProvider,
+  PrimaryScrollPaneProvider,
   type AdaptiveSurfacePolicy,
   type AdaptiveHostContextValue,
   type AdaptiveMode,
@@ -421,6 +422,7 @@ export function AdaptiveHost() {
   const metrics = useViewportMetrics(hostRef, captureFocusedEventTarget);
   const [rootState, setRootState] = useState<AdaptiveRootState>(INITIAL_ROOT_STATE);
   const [isCoVisible, setIsCoVisible] = useState(false);
+  const [secondaryHasScrollSurface, setSecondaryHasScrollSurface] = useState(false);
   const masterPaneRef = useRef<HTMLElement>(null);
   const secondaryPaneRef = useRef<HTMLElement>(null);
   const routeInfo = useMemo(
@@ -749,6 +751,12 @@ export function AdaptiveHost() {
         hasSecondaryMajorSurface(masterPaneRef.current) &&
         hasSecondaryMajorSurface(secondaryPaneRef.current);
       setIsCoVisible((current) => (current === next ? current : next));
+      const hasScrollSurface = Boolean(
+        secondaryPaneRef.current?.querySelector('[data-scroll-surface]'),
+      );
+      setSecondaryHasScrollSurface((current) =>
+        current === hasScrollSurface ? current : hasScrollSurface,
+      );
     };
 
     updateCoVisibility();
@@ -811,18 +819,20 @@ export function AdaptiveHost() {
             hasSecondary && 'border-r',
           )}
         >
-          {/* 일정 화면은 두 화면에서 항상 같은 자리(직접 렌더)에 둔다. Outlet으로 바꾸면 저장 뒤 재마운트되어 알림이 사라진다. */}
-          {twoPaneRoot === 'schedule' && routeInfo.kind === 'schedule' ? (
-            <SchedulePage />
-          ) : routeInfo.kind === 'schedule' || routeInfo.kind === 'customers' ? (
-            children
-          ) : routeInfo.kind === 'assistant' && navigationState.assistant ? (
-            <AssistantReturnSurface navigation={navigationState.assistant} />
-          ) : twoPaneRoot === 'schedule' ? (
-            <SchedulePage />
-          ) : (
-            <CustomersPage />
-          )}
+          <PrimaryScrollPaneProvider value={!hasSecondary || !secondaryHasScrollSurface}>
+            {/* 일정 화면은 두 화면에서 항상 같은 자리(직접 렌더)에 둔다. Outlet으로 바꾸면 저장 뒤 재마운트되어 알림이 사라진다. */}
+            {twoPaneRoot === 'schedule' && routeInfo.kind === 'schedule' ? (
+              <SchedulePage />
+            ) : routeInfo.kind === 'schedule' || routeInfo.kind === 'customers' ? (
+              children
+            ) : routeInfo.kind === 'assistant' && navigationState.assistant ? (
+              <AssistantReturnSurface navigation={navigationState.assistant} />
+            ) : twoPaneRoot === 'schedule' ? (
+              <SchedulePage />
+            ) : (
+              <CustomersPage />
+            )}
+          </PrimaryScrollPaneProvider>
         </section>
         {hasSecondary ? (
           <section
