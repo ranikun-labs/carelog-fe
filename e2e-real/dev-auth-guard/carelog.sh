@@ -31,7 +31,11 @@ REFRESH_PATH="/api/v1/auth/refresh"
 CUSTOMERS_PATH="/api/v1/users/customers"
 EVENTS_PATH="/api/v1/customer-events"
 READY_PATH="$CUSTOMERS_PATH"
-PRODUCT_READY_PATH="/api/v1/users/managers"
+PRODUCT_READY_PATH="/api/v1/users/managers/rpl202-probe"
+# carelog-be 가 준비됐다는 증거: 하위 경로는 인증이 필요하고, 그때 carelog-be 가 내는 401 메시지
+PRODUCT_READY_MSG="인증이 필요합니다. 로그인 후 다시 시도해주세요."
+# Core 준비 증거: 유효하지 않은 refresh 토큰 -> Core 401 (INVALID_REFRESH_TOKEN)
+CORE_READY_MSG="유효하지 않은 Refresh Token입니다."
 
 usage() {
   # 파일 머리의 주석 블록만 출력한다.
@@ -62,7 +66,8 @@ print_plan() {
 [dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
   준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
-  준비 확인 2단계: GET /api/v1/users/managers (공개, 200/401/403 이면 준비 완료, 503 재시도)
+  준비 확인 2단계: POST $REFRESH_PATH 무효 토큰 (쓰기 없음). Core 401 + 메시지 준비 완료, 000/500/502/503/504 재시도
+  준비 확인 3단계: GET $PRODUCT_READY_PATH (carelog-be 401 + 메시지 준비 완료, 000/502/503/504 재시도, 500 은 FAIL)
   ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
@@ -225,9 +230,15 @@ main() {
   require_tools
   start_run "$TARGET" "carelog-$PHASE"
   wait_ready "$READY_PATH"
-  # 2단계: Carelog 제품 경로(carelog-be) 503 -> wake 를 기다린다. 공개 경로, 인증 없음.
-  # 기대 상태는 UNKNOWN(401/403/200 중 하나면 준비된 것으로 본다). 그 밖은 FAIL.
-  product_probe warmup-product GET "$PRODUCT_READY_PATH" "200 401 403"
+  # 2단계: Core 준비 확인. 쓰기 없는 무효 refresh 토큰 요청. Core 가 JSON 500 을 내는 콜드 상태는 여기서만 재시도한다.
+  local bogus
+  bogus="$(body_file --arg t "bogus-$PREFIX" '{refreshToken:$t}')"
+  # Core 재시도는 창(61 s)마다 1회 + 최대 5회: refresh 한도(20/60) 를 넘지 않게 한다.
+  local PROBE_BUDGET=5 PROBE_INTERVAL="$WINDOW_SECONDS"
+  probe_until warmup-core POST "$REFRESH_PATH" "000 500 502 503 504" 401 "$CORE_READY_MSG" \
+    -H 'Content-Type: application/json' --data-binary "@$bogus"
+  # 3단계: carelog-be 준비 확인. 공개 managers 의 하위 경로는 인증이 필요해 carelog-be 401 을 낸다.
+  probe_until warmup-product GET "$PRODUCT_READY_PATH" "000 502 503 504" 401 "$PRODUCT_READY_MSG"
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;

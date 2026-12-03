@@ -188,8 +188,8 @@ wait_ready() {
         ;;
     esac
   done
-  record warmup GET "$path" "$REQ_CODE" "FAIL: ${READY_MAX_ATTEMPTS}회 안에 준비되지 않음"
-  fail_exit "원점 준비 시간 초과"
+  record warmup GET "$path" "$REQ_CODE" "INVALID: ${READY_MAX_ATTEMPTS}회 안에 준비되지 않음 (마지막 $REQ_CODE), 잠시 후 재실행"
+  invalid_exit "원점 준비 시간 초과"
 }
 
 # 2단계 준비 확인: 제품 경로 요청을 503/502/504/000 동안 예산 안에서 재시도한다.
@@ -217,6 +217,34 @@ product_probe() {
     esac
   done
   record "$step" "$method" "$path" "$REQ_CODE" "INVALID: 제품 준비 예산 ${READY_MAX_ATTEMPTS}회 초과 (마지막 $REQ_CODE), 잠시 후 재실행"
+  invalid_exit "$step 준비 예산 초과"
+}
+
+# 준비 확인 (상태 + 메시지 일치): RETRY 상태 동안 예산 안에서 재시도한다.
+# 상태가 OK_CODE 이고 응답 JSON message 가 OK_MSG 와 같을 때만 준비 완료(PASS).
+# 예산 초과는 INVALID(3). 그 밖의 응답은 FAIL(1).
+# 인자: STEP METHOD PATH "RETRY_CODES" OK_CODE OK_MSG [curl 인자...]
+# PROBE_BUDGET / PROBE_INTERVAL 은 호출 측에서 local 로 덮어쓸 수 있다 (Core 로그인/refresh 한도 보호).
+probe_until() {
+  local step="$1" method="$2" path="$3" retry="$4" ok_code="$5" ok_msg="$6" n=0
+  local budget="${PROBE_BUDGET:-$READY_MAX_ATTEMPTS}" interval="${PROBE_INTERVAL:-$READY_INTERVAL_SECONDS}"
+  shift 6
+  while (( n < budget )); do
+    n=$((n + 1))
+    req "$method" "$path" "$step-$n" "$@"
+    if [[ " $retry " == *" $REQ_CODE "* ]]; then
+      record "$step-$n" "$method" "$path" "$REQ_CODE" "WARM-UP: 준비 전 응답, 재시도"
+      sleep "$interval"
+      continue
+    fi
+    if [[ "$REQ_CODE" == "$ok_code" ]] && jq -e --arg m "$ok_msg" '.message == $m' "$REQ_BODY" >/dev/null 2>&1; then
+      record "$step" "$method" "$path" "$REQ_CODE" "PASS: 준비 확인 (시도 $n, 메시지 일치)"
+      return 0
+    fi
+    record "$step" "$method" "$path" "$REQ_CODE" "FAIL: 준비 확인 응답이 기대와 다름 (기대 $ok_code + 메시지)"
+    fail_exit "$step 기대 밖 응답 HTTP $REQ_CODE"
+  done
+  record "$step" "$method" "$path" "$REQ_CODE" "INVALID: 준비 예산 ${budget}회 초과 (마지막 $REQ_CODE), 잠시 후 재실행"
   invalid_exit "$step 준비 예산 초과"
 }
 

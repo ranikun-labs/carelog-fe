@@ -63,6 +63,7 @@ print_plan() {
 [dry-run] 네트워크 요청 없음. 대상: $TARGET  phase=$PHASE
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
   준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
+  준비 확인 1.5단계: POST $LOGIN_PATH 없는 계정 (Core 401 "Invalid credentials." 이면 준비, 500 포함 재시도, 이후 61 s 대기)
   ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   regression: 가입A -> 로그인A -> POST $JOURNALS_PATH (study, 오프셋 없는 현지 시각)
@@ -98,8 +99,21 @@ fn_login() {
 # 2단계 준비 확인(제품 경로): 워밍업 계정을 한 번 만들고 로그인한 뒤, 보호된 journal 목록 GET 을
 # 503 동안 재시도한다. 인증 없는 GET 은 Gateway 401 에서 끝나 wake 를 일으키지 않는다.
 # 워밍업 가입이 503 을 받으면 측정 무효(INVALID)다. 가입은 재시도하지 않는다(중복 생성 방지).
+finance_core_ready() {
+  # Core 준비 확인: 존재하지 않는 계정 로그인 -> 401 "Invalid credentials." (쓰기 없음, 로그인 시도 1회 반복 허용)
+  local body
+  body="$(body_file --arg u "nobody-$PREFIX@example.test" --arg p "Rpl202!nobody0" '{userId:$u,password:$p}')"
+  # 로그인 재시도는 창(61 s)마다 1회 + 최대 5회: 로그인 한도(10/60) 를 넘지 않게 한다.
+  local PROBE_BUDGET=5 PROBE_INTERVAL="$WINDOW_SECONDS"
+  probe_until warmup-core POST "$LOGIN_PATH" "000 500 502 503 504" 401 "Invalid credentials." \
+    -H 'Content-Type: application/json' --data-binary "@$body"
+  record warmup-core-window POST "$LOGIN_PATH" "-" "INFO: 로그인 시도 창 대기 ${WINDOW_SECONDS}s 후 워밍업 가입"
+  sleep "$WINDOW_SECONDS"
+}
+
 finance_product_ready() {
   local body auth
+  finance_core_ready
   fn_signup warm
   body="$(body_file --arg u "$FN_EMAIL" --arg p "$FN_PW" '{userId:$u,password:$p}')"
   product_probe warmup-product-login POST "$LOGIN_PATH" "200" \
