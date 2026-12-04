@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * 움직임 시간 토큰. CSS 쪽 값은 globals.css `:root`의 `--motion-*`과 같아야 한다.
@@ -25,5 +25,29 @@ function readPrefersReducedMotion(): boolean {
  */
 export function usePrefersReducedMotion(): boolean {
   const [reduced] = useState(readPrefersReducedMotion);
+  return reduced;
+}
+
+/**
+ * 감소 모드를 마운트 뒤에도 따라간다. 항상 떠 있는 영역(저장 알림 등)처럼 OS 설정이 바뀌는 동안 살아 있는 곳에 쓴다.
+ * 열림·닫힘 한 번에 묶인 애니메이션에는 쓰지 않는다(중간에 분기가 바뀌면 애니메이션이 끊긴다).
+ */
+export function useLivePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(readPrefersReducedMotion);
+  useEffect(() => {
+    let query: MediaQueryList | undefined;
+    try {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+      query = window.matchMedia(REDUCED_MOTION_QUERY);
+    } catch {
+      return;
+    }
+    if (!query) return;
+    const target = query;
+    const sync = () => setReduced(target.matches);
+    sync();
+    target.addEventListener?.('change', sync);
+    return () => target.removeEventListener?.('change', sync);
+  }, []);
   return reduced;
 }

@@ -69,6 +69,8 @@ export function CustomerDetailPage({
   const remoteReadsEnabled = eventStore?.remoteReadsEnabled ?? false;
   const [creatingCustomerId, setCreatingCustomerId] = useState<string | null>(null);
   const [retriedCustomerId, setRetriedCustomerId] = useState<string | null>(null);
+  // 새 작성 세션마다 값을 올린다. 닫는 중 다시 열면 같은 패널을 쓰되, 폼 인스턴스는 새로 시작해 버린 값이 되살아나지 않는다.
+  const [createSession, setCreateSession] = useState(0);
   // 인라인 일정 폼의 열림·입력값은 draft에도 둔다. 회전으로 1단↔2단이 바뀌어 화면이 다시 마운트돼도 이어 쓴다.
   const draftStore = useOptionalCustomerFormDraft();
   const inlineEventDraft = draftStore?.getInlineEventDraft(customerId);
@@ -239,6 +241,7 @@ export function CustomerDetailPage({
       onClick={() => {
         saveSession?.clearRecord(inlineSaveKey);
         eventCreateActivation?.beginCreateSession();
+        setCreateSession((session) => session + 1);
         setCreatingCustomerId(currentCustomer.id);
       }}
     >
@@ -406,6 +409,7 @@ export function CustomerDetailPage({
           <MotionPanel key={currentCustomer.id} open={isCreating && Boolean(createEvent)}>
             {createEvent ? (
               <EventForm
+                key={createSession}
                 mode="create"
                 customerName={currentCustomer.displayName}
                 now={now}

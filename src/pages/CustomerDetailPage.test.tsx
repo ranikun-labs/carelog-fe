@@ -179,4 +179,18 @@ describe('CustomerDetailPage', () => {
     // 닫힘 애니메이션(200ms) 뒤 unmount된다.
     await waitFor(() => expect(document.querySelector('[data-event-form]')).toBeNull());
   });
+
+  it('starts a new inline form empty when re-opened during the exit, so discarded values do not come back', async () => {
+    const createEvent = vi.fn();
+    renderAt(landlordTenantScenario.customer.id, { onCreateEvent: createEvent });
+    fireEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: '버린 값' } });
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-cancel]')!);
+    // 닫힘 애니메이션(200ms) 안에 다시 연다.
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-add-event]')!);
+    expect(screen.getByLabelText('제목')).toHaveValue('');
+    await waitFor(() => expect(document.querySelector('[data-event-form]')).not.toBeNull());
+    expect(screen.getByLabelText('제목')).toHaveValue('');
+    expect(createEvent).not.toHaveBeenCalled();
+  });
 });

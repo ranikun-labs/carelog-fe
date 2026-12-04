@@ -176,4 +176,20 @@ describe('ConfirmDialog motion and behavior', () => {
     });
     expect(getDialog()).toBeNull();
   });
+
+  it('ignores the confirm click during the exit after cancel, so the draft is kept', () => {
+    const onConfirm = vi.fn();
+    render(<Harness initialOpen onConfirm={onConfirm} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    });
+    // 취소 직후(닫힘 200ms 안) 확인 버튼을 눌러도 확정되지 않는다.
+    expect(getDialog()).toHaveAttribute('data-motion-state', 'exit');
+    expect(screen.getByRole('button', { name: '나가기' })).toBeDisabled();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '나가기' }));
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(getDialog()).toHaveAttribute('inert');
+  });
 });

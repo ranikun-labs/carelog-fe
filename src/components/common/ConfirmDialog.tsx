@@ -93,6 +93,8 @@ export function ConfirmDialog({
       data-confirm-dialog
       data-motion={reduced ? 'fade' : 'rise'}
       data-motion-state={exiting ? 'exit' : 'enter'}
+      // 닫는 중에는 창 전체를 inert로 막아 "나가기"가 취소 뒤에 실행되지 않게 한다(200ms 동안 입력 손실 방지).
+      inert={exiting}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -116,6 +118,7 @@ export function ConfirmDialog({
           type="button"
           variant="neutral"
           data-confirm-dialog-cancel
+          disabled={exiting}
           onClick={cancel}
         >
           {cancelLabel}
@@ -124,6 +127,7 @@ export function ConfirmDialog({
           type="button"
           variant="danger-strong"
           data-confirm-dialog-confirm
+          disabled={exiting}
           onClick={onConfirm}
         >
           {confirmLabel}
