@@ -233,6 +233,10 @@ for (const surface of ['customer', 'schedule'] as const) {
       await config.save(page, `hit ${surface} ${width}`);
       const notice = page.locator(SAVED_NOTICE);
       await expect(notice).toBeVisible();
+      // 등장 모션(translateY 8px → 0)이 끝난 뒤의 자리를 잰다. 모션 중에는 박스가 잠시 아래로 밀려 있다.
+      await notice.evaluate((element) =>
+        Promise.all(element.getAnimations().map((a) => a.finished)),
+      );
       const noticeBox = await requireBox(notice);
       const viewport = page.viewportSize();
 
