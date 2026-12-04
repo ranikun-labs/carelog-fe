@@ -35,7 +35,8 @@ for (const failure of ['NETWORK', 'SERVER'] as const) {
 
     const notice = page.locator('[data-event-form-error]');
     await expect(notice).toBeVisible();
-    await expect(page.locator('[data-auth-operation-error]')).toBeVisible();
+    // RPL-253: a single save failure is announced only inside the form, so the global banner stays hidden.
+    await expect(page.locator('[data-auth-operation-error]')).toHaveCount(0);
 
     // The notice's center point must hit the notice itself: not the banner, not the bottom navigation,
     // and not a point scrolled out of the viewport.
@@ -233,6 +234,10 @@ for (const surface of ['customer', 'schedule'] as const) {
       await config.save(page, `hit ${surface} ${width}`);
       const notice = page.locator(SAVED_NOTICE);
       await expect(notice).toBeVisible();
+      // 등장 모션(translateY 8px → 0)이 끝난 뒤의 자리를 잰다. 모션 중에는 박스가 잠시 아래로 밀려 있다.
+      await notice.evaluate((element) =>
+        Promise.all(element.getAnimations().map((a) => a.finished)),
+      );
       const noticeBox = await requireBox(notice);
       const viewport = page.viewportSize();
 

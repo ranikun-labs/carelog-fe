@@ -161,6 +161,17 @@ export function EventStoreProvider({
     [onFailure],
   );
 
+  // 저장 1건 실패는 폼 안 안내로만 보여 준다. 전역 인증 실패 표면은 세션 만료(401)에만 넘긴다.
+  const recordMutationError = useCallback(
+    (nextError: unknown) => {
+      const code = classifyCarelogError(nextError);
+      setError(nextError);
+      setErrorCode(code);
+      if (code === 'UNAUTHORIZED') onFailure?.(nextError);
+    },
+    [onFailure],
+  );
+
   const getEvent = useCallback(
     (eventId: string) =>
       isSessionOwner() ? state.events.find((event) => event.id === eventId) : undefined,
@@ -346,13 +357,13 @@ export function EventStoreProvider({
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The event operation session changed.', 'AbortError');
         }
-        recordError(nextError);
+        recordMutationError(nextError);
         throw nextError;
       } finally {
         if (mountedRef.current) setMutationPending(false);
       }
     },
-    [isSessionOwner, recordError, requireSessionOwner],
+    [isSessionOwner, recordMutationError, requireSessionOwner],
   );
 
   const createEvent = useCallback(
