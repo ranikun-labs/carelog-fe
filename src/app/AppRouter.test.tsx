@@ -86,7 +86,7 @@ function createListCustomerPort(list: CustomerPort['list']): CustomerPort {
 
 async function signInFromLoginPage() {
   await screen.findByRole('heading', { name: 'Carelog 로그인' });
-  fireEvent.change(screen.getByLabelText('계정'), { target: { value: 'owner@example.test' } });
+  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'owner@example.test' } });
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'test-secret' } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '로그인' }));
@@ -639,7 +639,7 @@ describe('application router', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    await waitFor(() => expect(screen.getByLabelText('계정')).toHaveValue(''));
+    await waitFor(() => expect(screen.getByLabelText('이메일')).toHaveValue(''));
     expect(screen.getByRole('heading', { name: 'Carelog 로그인' })).toBeVisible();
     expect(screen.getByRole('link', { name: '회원가입' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '일정' })).not.toBeInTheDocument();
