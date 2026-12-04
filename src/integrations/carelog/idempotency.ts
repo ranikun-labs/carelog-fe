@@ -2,10 +2,8 @@ import { CarelogHttpError } from '@/integrations/carelog/errors';
 import type { CarelogHttpClient, CarelogRequestOptions } from '@/integrations/carelog/httpClient';
 
 /**
- * Idempotency-Key 생성·재사용 규칙 (RPL-255, D7).
- * - 같은 본문으로 재제출(5xx·네트워크 실패 뒤)이면 같은 키를 쓴다.
- * - 본문이 바뀌면 새 키. 성공 뒤와 400·409 뒤에도 새 키.
- * 키는 메모리에만 둔다(스토리지 저장 금지).
+ * Idempotency-Key 생성기 (RPL-255, D7). 키 재사용 규칙은 createSaveAttempt가 소유한다.
+ * 키는 메모리에만 둔다(스토리지·로그 저장 금지).
  */
 export function createIdempotencyKey(): string {
   const cryptoApi = globalThis.crypto;
@@ -18,82 +16,66 @@ export function createIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** 한 요청이 잡은 키. 응답이 오면 확정(confirmed) 여부와 함께 정확히 한 번 settle한다. */
-export interface IdempotencyLease {
-  key: string;
-  /** confirmed=true: 성공·400·409(결과 확정). false: 5xx·네트워크·404 등(서버 상태 미확정). */
-  settle: (confirmed: boolean) => void;
+/** 포트 create 호출자가 넘기는 옵션. 키 소유자는 저장 시도(폼)다. */
+export interface IdempotentCreateOptions {
+  idempotencyKey?: string;
 }
 
-export interface IdempotencySlot {
-  /** 같은 본문의 키가 살아 있으면 그 키를 공유하고, 없으면 새 키를 만든다. */
-  acquire: (body: unknown) => IdempotencyLease;
-}
-
-interface FingerprintEntry {
-  key: string;
-  /** 이 키로 아직 응답을 기다리는 요청 수. */
-  inFlight: number;
-  /** 마지막으로 끝난 요청의 결과가 미확정이면 true. 키를 유지해야 재제출이 같은 키를 쓴다. */
-  unresolved: boolean;
+/** 결과가 확정된 실패인지(400·409). 성공도 확정이다. 그 밖(5xx·네트워크·404 등)은 미확정. */
+export function isConfirmedFailure(error: unknown): boolean {
+  return error instanceof CarelogHttpError && (error.status === 400 || error.status === 409);
 }
 
 /**
- * 포트 인스턴스당 본문 지문(fingerprint)별로 키를 기억한다. 메모리 전용.
- * 같은 본문의 동시 요청은 같은 키·진행 상태를 공유하며, 진행 중 요청이 모두 끝나고
- * 마지막 결과가 확정일 때만 키를 폐기한다. 확정 응답이 먼저 와도 다른 요청이 남아 있으면
- * 키를 지우지 않는다(그 요청이 응답을 잃으면 같은 키로 재제출해야 중복 생성이 없다).
+ * 저장 시도(save attempt) 하나가 키를 소유한다. 폼 인스턴스마다 하나를 만들고 메모리에만 둔다.
+ * - 시도가 없으면 새 키를 발급한다.
+ * - 직전 결과가 미확정이고 본문이 같으면 같은 키를 재사용한다(재시도). 본문이 바뀌면 새 키.
+ * - 응답이 확정(성공·400·409)되면 시도를 폐기한다 → 다음 제출은 새 키(새 등록).
+ * 한 폼 안의 이중 제출은 제출 중 비활성·저장 세션 잠금이 막으므로 진행 중 카운터를 두지 않는다.
  */
-export function createIdempotencySlot(): IdempotencySlot {
-  const entries = new Map<string, FingerprintEntry>();
+export interface SaveAttempt {
+  run: <T>(body: unknown, send: (idempotencyKey: string) => Promise<T>) => Promise<T>;
+  /** 새 폼을 열 때 등: 이전 시도를 버린다. */
+  reset: () => void;
+}
+
+export function createSaveAttempt(): SaveAttempt {
+  let current: { key: string; fingerprint: string } | null = null;
   const fingerprintOf = (body: unknown): string => JSON.stringify(body) ?? '';
   return {
-    acquire(body) {
+    async run(body, send) {
       const fingerprint = fingerprintOf(body);
-      let entry = entries.get(fingerprint);
-      if (entry === undefined) {
-        entry = { key: createIdempotencyKey(), inFlight: 0, unresolved: false };
-        entries.set(fingerprint, entry);
+      if (current === null || current.fingerprint !== fingerprint) {
+        current = { key: createIdempotencyKey(), fingerprint };
       }
-      entry.inFlight += 1;
-      const owned = entry;
-      let settled = false;
-      return {
-        key: owned.key,
-        settle(confirmed) {
-          if (settled) return;
-          settled = true;
-          owned.inFlight -= 1;
-          owned.unresolved = !confirmed;
-          // 자신이 쓴 키 항목만, 진행 중 요청이 없고 결과가 확정일 때만 제거한다.
-          if (owned.inFlight === 0 && !owned.unresolved && entries.get(fingerprint) === owned) {
-            entries.delete(fingerprint);
-          }
-        },
+      const attempt = current;
+      const discard = () => {
+        if (current === attempt) current = null;
       };
+      try {
+        const result = await send(attempt.key);
+        discard();
+        return result;
+      } catch (error) {
+        if (isConfirmedFailure(error)) discard();
+        throw error;
+      }
+    },
+    reset() {
+      current = null;
     },
   };
 }
 
-/** 키를 붙여 POST하고, 결과가 확정된 응답(성공·400·409)으로 settle한다. */
+/** 호출자가 준 키(없으면 새 키)를 붙여 POST한다. 포트는 키 상태를 갖지 않는다. */
 export async function postWithIdempotencyKey<T>(
   client: CarelogHttpClient,
   path: string,
   body: unknown,
-  slot: IdempotencySlot,
+  options?: IdempotentCreateOptions,
 ): Promise<T> {
-  const lease = slot.acquire(body);
-  const options: CarelogRequestOptions = {
-    headers: { 'Idempotency-Key': lease.key },
+  const requestOptions: CarelogRequestOptions = {
+    headers: { 'Idempotency-Key': options?.idempotencyKey ?? createIdempotencyKey() },
   };
-  try {
-    const result = await client.post<T>(path, body, options);
-    lease.settle(true);
-    return result;
-  } catch (error) {
-    const confirmed =
-      error instanceof CarelogHttpError && (error.status === 400 || error.status === 409);
-    lease.settle(confirmed);
-    throw error;
-  }
+  return client.post<T>(path, body, requestOptions);
 }

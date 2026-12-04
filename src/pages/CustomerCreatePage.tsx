@@ -1,4 +1,5 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
+import { useSaveAttempt } from '@/hooks/useSaveAttempt';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -36,8 +37,13 @@ export function CustomerCreatePage() {
     return () => setActive('customer-create', false);
   }, [setActive]);
 
+  // 이 폼의 저장 시도가 Idempotency-Key를 소유한다(미확정 실패 뒤 같은 본문 재제출만 같은 키).
+  const saveAttempt = useSaveAttempt();
+
   async function handleSubmit(values: CustomerFormValues, options: CustomerFormSubmitOptions) {
-    const customer = await customerStore.createCustomer(values);
+    const customer = await saveAttempt.run(values, (idempotencyKey) =>
+      customerStore.createCustomer(values, { idempotencyKey }),
+    );
     const current = options.isCurrent ? options.isCurrent() : mountedRef.current;
     if (!current) return true;
     // 저장 성공을 확인한 뒤 상세로 옮기므로 이탈 보호를 먼저 놓는다.

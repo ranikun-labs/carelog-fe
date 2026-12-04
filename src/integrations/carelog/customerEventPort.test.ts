@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CustomerEvent } from '@/domain/customerEvent';
 import { CarelogHttpError } from '@/integrations/carelog/errors';
+import { createSaveAttempt } from '@/integrations/carelog/idempotency';
 import {
   createCarelogCustomerEventPort,
   createCustomerHistoryQuery,
@@ -168,14 +169,18 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
       patch: vi.fn(),
     };
     const port = createCarelogCustomerEventPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
     const input = {
       status: 'PLANNED' as const,
       customerId,
       scheduledAt: '2026-08-20T10:00:00+09:00',
     };
 
-    await expect(port.create(input)).rejects.toThrow();
-    await port.create(input);
+    await expect(submit(input)).rejects.toThrow();
+    await submit(input);
 
     const keyOf = (call: unknown[]) =>
       (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
@@ -183,7 +188,8 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
     expect(keyOf(client.post.mock.calls[1])).toBe(keyOf(client.post.mock.calls[0]));
   });
 
-  it('keeps each body fingerprint key separate: A success does not drop B pending key', async () => {
+  // 지문 Map 대신 폼(저장 시도)별 키: 두 폼 중 A 성공이 B의 미확정 키를 지우지 않는다(중복 방지 의도 유지).
+  it('keeps each form attempt key separate: A success does not drop B pending key', async () => {
     const pending: Array<{ resolve: (v: CustomerEvent) => void; reject: (e: unknown) => void }> =
       [];
     const client = {
@@ -197,6 +203,12 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
       patch: vi.fn(),
     };
     const port = createCarelogCustomerEventPort(client);
+    const submitWith =
+      (attempt: ReturnType<typeof createSaveAttempt>) =>
+      (input: Parameters<typeof port.create>[0]) =>
+        attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
+    const submitA = submitWith(createSaveAttempt());
+    const submitB = submitWith(createSaveAttempt());
     const inputA = {
       status: 'PLANNED' as const,
       customerId,
@@ -210,8 +222,8 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
     const keyOf = (call: unknown[]) =>
       (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
 
-    const promiseB = port.create(inputB);
-    const promiseA = port.create(inputA);
+    const promiseB = submitB(inputB);
+    const promiseA = submitA(inputA);
     expect(client.post).toHaveBeenCalledTimes(2);
     const keyB = keyOf(client.post.mock.calls[0]);
     const keyA = keyOf(client.post.mock.calls[1]);
@@ -224,7 +236,7 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
     await expect(promiseB).rejects.toThrow('network error');
 
     // B's same-body retry must reuse its original key, not mint a new one.
-    const retryB = port.create(inputB);
+    const retryB = submitB(inputB);
     expect(client.post).toHaveBeenCalledTimes(3);
     expect(keyOf(client.post.mock.calls[2])).toBe(keyB);
     expect(client.post.mock.calls[2][0]).toBe('/api/v1/customer-events');
@@ -235,6 +247,10 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
   it('issues a new key when the body changes after a failed attempt', async () => {
     const client = { get: vi.fn(), patch: vi.fn(), post: vi.fn() };
     const port = createCarelogCustomerEventPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
     const inputX = {
       status: 'PLANNED' as const,
       customerId,
@@ -245,9 +261,9 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
       (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
 
     client.post.mockRejectedValueOnce(new CarelogHttpError(500, {}));
-    await expect(port.create(inputX)).rejects.toThrow();
+    await expect(submit(inputX)).rejects.toThrow();
     client.post.mockResolvedValueOnce(planned);
-    await port.create(inputY);
+    await submit(inputY);
 
     expect(client.post.mock.calls[1][0]).toBe('/api/v1/customer-events');
     expect(client.post.mock.calls[1][1]).toMatchObject({ customerId, status: 'PLANNED' });
@@ -261,6 +277,10 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
   ] as const)('issues a new key on the next submit after %s', async (_label, outcome) => {
     const client = { get: vi.fn(), patch: vi.fn(), post: vi.fn() };
     const port = createCarelogCustomerEventPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
     const input = {
       status: 'PLANNED' as const,
       customerId,
@@ -271,13 +291,13 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
 
     if (outcome === 'success') {
       client.post.mockResolvedValueOnce(planned);
-      await port.create(input);
+      await submit(input);
     } else {
       client.post.mockRejectedValueOnce(new CarelogHttpError(outcome, {}));
-      await expect(port.create(input)).rejects.toThrow();
+      await expect(submit(input)).rejects.toThrow();
     }
     client.post.mockResolvedValueOnce(planned);
-    await port.create(input);
+    await submit(input);
 
     expect(client.post).toHaveBeenCalledTimes(2);
     expect(client.post.mock.calls[1][0]).toBe('/api/v1/customer-events');

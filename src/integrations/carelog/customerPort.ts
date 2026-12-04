@@ -7,14 +7,20 @@ import {
   toCustomerEditBody,
 } from '@/integrations/carelog/mappers';
 import type { CarelogHttpClient } from '@/integrations/carelog/httpClient';
-import { createIdempotencySlot, postWithIdempotencyKey } from '@/integrations/carelog/idempotency';
+import {
+  postWithIdempotencyKey,
+  type IdempotentCreateOptions,
+} from '@/integrations/carelog/idempotency';
 
 const CUSTOMERS_PATH = '/api/v1/users/customers';
 
 export interface CustomerPort {
   list: () => Promise<readonly CustomerRecord[]>;
   get: (customerId: string) => Promise<CustomerRecord>;
-  create: (input: CustomerCreateInput) => Promise<CustomerRecord>;
+  create: (
+    input: CustomerCreateInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerRecord>;
   edit: (
     customerId: string,
     current: CustomerRecord,
@@ -23,7 +29,6 @@ export interface CustomerPort {
 }
 
 export function createCarelogCustomerPort(client: CarelogHttpClient): CustomerPort {
-  const createSlot = createIdempotencySlot();
   return {
     async list() {
       const payload = await client.get<unknown>(CUSTOMERS_PATH);
@@ -37,13 +42,13 @@ export function createCarelogCustomerPort(client: CarelogHttpClient): CustomerPo
       return mapCustomerResponse(await client.get<unknown>(customerPath(customerId)));
     },
 
-    async create(input) {
+    async create(input, options) {
       return mapCustomerResponse(
         await postWithIdempotencyKey<unknown>(
           client,
           CUSTOMERS_PATH,
           toCustomerCreateBody(input),
-          createSlot,
+          options,
         ),
       );
     },

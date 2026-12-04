@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import { classifyCarelogError } from '@/integrations/carelog/errorMapping';
 import { createInMemoryCustomerPort } from '@/integrations/carelog/inMemoryPorts';
 import type { CustomerRecord } from '@/types/customer';
@@ -32,7 +33,10 @@ export interface CustomerStoreValue {
   getCustomer: (customerId: string) => CustomerRecord | undefined;
   refresh: () => Promise<void>;
   loadCustomer: (customerId: string) => Promise<CustomerRecord>;
-  createCustomer: (input: CustomerCreateInput) => Promise<CustomerRecord>;
+  createCustomer: (
+    input: CustomerCreateInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerRecord>;
   editCustomer: (customerId: string, changes: CustomerEditInput) => Promise<CustomerRecord>;
   loadState: CustomerLoadState;
   detailLoadState: CustomerLoadState;
@@ -179,7 +183,7 @@ export function CustomerStoreProvider({
   }, [initialCustomers, refresh, remoteReadsEnabled]);
 
   const createCustomer = useCallback(
-    async (input: CustomerCreateInput) => {
+    async (input: CustomerCreateInput, options?: IdempotentCreateOptions) => {
       requireSessionOwner();
       setMutationPending(true);
       setError(null);
@@ -192,7 +196,7 @@ export function CustomerStoreProvider({
           dispatch({ type: 'create', customer });
           return customer;
         }
-        const customer = await port.create(input);
+        const customer = await port.create(input, options);
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The customer operation session changed.', 'AbortError');
         }

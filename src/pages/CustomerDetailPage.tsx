@@ -36,6 +36,8 @@ import type { EventFormDraft } from '@/state/EventCreateDraftContext';
 import { useOptionalEventCreateActivation } from '@/state/EventCreateActivationContext';
 import { useOptionalEventStore } from '@/state/EventStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
+import { useSaveAttempt } from '@/hooks/useSaveAttempt';
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import type { EventCreationInput } from '@/state/eventStore';
 
 export interface CustomerDetailPageProps {
@@ -44,7 +46,10 @@ export interface CustomerDetailPageProps {
   now?: Date;
   /** Explicit customer-level memo evidence; legacy context is intentionally not a fallback. */
   memo?: string;
-  onCreateEvent?: (input: EventCreationInput) => CustomerEvent | undefined | Promise<CustomerEvent>;
+  onCreateEvent?: (
+    input: EventCreationInput,
+    options?: IdempotentCreateOptions,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent>;
 }
 
 export function CustomerDetailPage({
@@ -72,6 +77,8 @@ export function CustomerDetailPage({
   const draftStore = useOptionalCustomerFormDraft();
   const inlineEventDraft = draftStore?.getInlineEventDraft(customerId);
   // 인라인 생성이 이 방문에서 성공했으면(재마운트 포함) 폼을 다시 열지 않는다. 같은 입력의 재제출을 막는다.
+  // 인라인 일정 폼의 저장 시도가 Idempotency-Key를 소유한다(다른 화면과 키 비공유).
+  const saveAttempt = useSaveAttempt();
   const saveSession = useOptionalSaveSession();
   const inlineSaveKey = `inline-event:${customerId}`;
   const inlineCompleted = saveSession?.saveRecordFor(inlineSaveKey)?.status === 'completed';
@@ -238,6 +245,8 @@ export function CustomerDetailPage({
       onClick={() => {
         saveSession?.clearRecord(inlineSaveKey);
         eventCreateActivation?.beginCreateSession();
+        // 새 인라인 폼 = 새 저장 시도.
+        saveAttempt.reset();
         setCreatingCustomerId(currentCustomer.id);
       }}
     >
@@ -268,7 +277,9 @@ export function CustomerDetailPage({
 
     let createdEvent: CustomerEvent | undefined;
     try {
-      createdEvent = await createEvent(input);
+      createdEvent = await saveAttempt.run(input, async (idempotencyKey) =>
+        createEvent(input, { idempotencyKey }),
+      );
     } catch (error) {
       if (mountedRef.current && currentViewRef.current.generation === viewGeneration) {
         eventCreateActivation?.clearCreateReturnProvenance();

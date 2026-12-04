@@ -1,4 +1,5 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
+import { useSaveAttempt } from '@/hooks/useSaveAttempt';
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -131,6 +132,9 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
     return () => setSaveActive('event-create', false);
   }, [setSaveActive]);
 
+  // 이 폼의 저장 시도가 Idempotency-Key를 소유한다(미확정 실패 뒤 같은 본문 재제출만 같은 키).
+  const saveAttempt = useSaveAttempt();
+
   const handleCreate = useCallback(
     async (values: EventFormSubmitValues, options: EventFormSubmitOptions) => {
       if (!selectedCustomer || values.status !== 'PLANNED' || !values.scheduledAt) {
@@ -140,13 +144,16 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
 
       let createdEvent;
       try {
-        createdEvent = await eventStore.createEvent({
-          status: 'PLANNED',
+        const input = {
+          status: 'PLANNED' as const,
           customerId: selectedCustomer.id,
           scheduledAt: values.scheduledAt,
           ...(values.descriptor ? { descriptor: values.descriptor } : {}),
           ...(values.note ? { note: values.note } : {}),
-        });
+        };
+        createdEvent = await saveAttempt.run(input, (idempotencyKey) =>
+          eventStore.createEvent(input, { idempotencyKey }),
+        );
       } catch (error) {
         if (mountedRef.current) eventCreateActivation?.clearCreateReturnProvenance();
         throw error;
@@ -185,7 +192,15 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
         } satisfies AdaptiveNavigationState,
       });
     },
-    [adaptiveHost, clearDraft, eventCreateActivation, eventStore, navigate, selectedCustomer],
+    [
+      adaptiveHost,
+      clearDraft,
+      eventCreateActivation,
+      eventStore,
+      navigate,
+      saveAttempt,
+      selectedCustomer,
+    ],
   );
 
   return (
