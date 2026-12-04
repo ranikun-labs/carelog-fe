@@ -182,4 +182,106 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
     expect(keyOf(client.post.mock.calls[0])).toMatch(/^[0-9a-f-]{36}$/);
     expect(keyOf(client.post.mock.calls[1])).toBe(keyOf(client.post.mock.calls[0]));
   });
+
+  it('keeps each body fingerprint key separate: A success does not drop B pending key', async () => {
+    const pending: Array<{ resolve: (v: CustomerEvent) => void; reject: (e: unknown) => void }> =
+      [];
+    const client = {
+      get: vi.fn(),
+      post: vi.fn(
+        () =>
+          new Promise<CustomerEvent>((resolve, reject) => {
+            pending.push({ resolve, reject });
+          }),
+      ),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerEventPort(client);
+    const inputA = {
+      status: 'PLANNED' as const,
+      customerId,
+      scheduledAt: '2026-08-20T10:00:00+09:00',
+    };
+    const inputB = {
+      status: 'PLANNED' as const,
+      customerId,
+      scheduledAt: '2026-08-21T10:00:00+09:00',
+    };
+    const keyOf = (call: unknown[]) =>
+      (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+
+    const promiseB = port.create(inputB);
+    const promiseA = port.create(inputA);
+    expect(client.post).toHaveBeenCalledTimes(2);
+    const keyB = keyOf(client.post.mock.calls[0]);
+    const keyA = keyOf(client.post.mock.calls[1]);
+    expect(keyA).not.toBe(keyB);
+
+    // A succeeds first, then B's network attempt fails.
+    pending[1].resolve(planned);
+    await promiseA;
+    pending[0].reject(new TypeError('network error'));
+    await expect(promiseB).rejects.toThrow('network error');
+
+    // B's same-body retry must reuse its original key, not mint a new one.
+    const retryB = port.create(inputB);
+    expect(client.post).toHaveBeenCalledTimes(3);
+    expect(keyOf(client.post.mock.calls[2])).toBe(keyB);
+    expect(client.post.mock.calls[2][0]).toBe('/api/v1/customer-events');
+    pending[2].resolve(planned);
+    await retryB;
+  });
+
+  it('issues a new key when the body changes after a failed attempt', async () => {
+    const client = { get: vi.fn(), patch: vi.fn(), post: vi.fn() };
+    const port = createCarelogCustomerEventPort(client);
+    const inputX = {
+      status: 'PLANNED' as const,
+      customerId,
+      scheduledAt: '2026-08-20T10:00:00+09:00',
+    };
+    const inputY = { ...inputX, scheduledAt: '2026-08-22T10:00:00+09:00' };
+    const keyOf = (call: unknown[]) =>
+      (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+
+    client.post.mockRejectedValueOnce(new CarelogHttpError(500, {}));
+    await expect(port.create(inputX)).rejects.toThrow();
+    client.post.mockResolvedValueOnce(planned);
+    await port.create(inputY);
+
+    expect(client.post.mock.calls[1][0]).toBe('/api/v1/customer-events');
+    expect(client.post.mock.calls[1][1]).toMatchObject({ customerId, status: 'PLANNED' });
+    expect(keyOf(client.post.mock.calls[1])).not.toBe(keyOf(client.post.mock.calls[0]));
+  });
+
+  it.each([
+    ['성공', 'success'],
+    ['400', 400],
+    ['409', 409],
+  ] as const)('issues a new key on the next submit after %s', async (_label, outcome) => {
+    const client = { get: vi.fn(), patch: vi.fn(), post: vi.fn() };
+    const port = createCarelogCustomerEventPort(client);
+    const input = {
+      status: 'PLANNED' as const,
+      customerId,
+      scheduledAt: '2026-08-20T10:00:00+09:00',
+    };
+    const keyOf = (call: unknown[]) =>
+      (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+
+    if (outcome === 'success') {
+      client.post.mockResolvedValueOnce(planned);
+      await port.create(input);
+    } else {
+      client.post.mockRejectedValueOnce(new CarelogHttpError(outcome, {}));
+      await expect(port.create(input)).rejects.toThrow();
+    }
+    client.post.mockResolvedValueOnce(planned);
+    await port.create(input);
+
+    expect(client.post).toHaveBeenCalledTimes(2);
+    expect(client.post.mock.calls[1][0]).toBe('/api/v1/customer-events');
+    expect(client.post.mock.calls[1][1]).toMatchObject({ customerId, status: 'PLANNED' });
+    expect(keyOf(client.post.mock.calls[1])).not.toBe(keyOf(client.post.mock.calls[0]));
+  });
 });

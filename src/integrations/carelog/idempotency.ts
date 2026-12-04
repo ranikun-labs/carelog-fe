@@ -19,25 +19,27 @@ export function createIdempotencyKey(): string {
 }
 
 export interface IdempotencySlot {
-  /** 같은 본문이 대기 중이면 같은 키, 아니면 새 키. */
+  /** 같은 본문의 대기 키가 있으면 그 키, 없으면 새 키. 본문이 다르면 각자 키를 쓴다. */
   keyFor: (body: unknown) => string;
-  /** 키를 폐기한다(성공, 400, 409). */
-  release: () => void;
+  /** 그 본문의 키만 폐기한다(성공, 400, 409). 다른 본문의 대기 키는 건드리지 않는다. */
+  release: (body: unknown) => void;
 }
 
-/** 포트 인스턴스당 한 건(폼 제출 한 번)의 대기 키를 기억한다. */
+/** 포트 인스턴스당 본문 지문(fingerprint)별로 대기 키를 기억한다. 메모리 전용. */
 export function createIdempotencySlot(): IdempotencySlot {
-  let pending: { fingerprint: string; key: string } | undefined;
+  const pending = new Map<string, string>();
+  const fingerprintOf = (body: unknown): string => JSON.stringify(body) ?? '';
   return {
     keyFor(body) {
-      const fingerprint = JSON.stringify(body) ?? '';
-      if (pending && pending.fingerprint === fingerprint) return pending.key;
+      const fingerprint = fingerprintOf(body);
+      const existing = pending.get(fingerprint);
+      if (existing !== undefined) return existing;
       const key = createIdempotencyKey();
-      pending = { fingerprint, key };
+      pending.set(fingerprint, key);
       return key;
     },
-    release() {
-      pending = undefined;
+    release(body) {
+      pending.delete(fingerprintOf(body));
     },
   };
 }
@@ -54,11 +56,11 @@ export async function postWithIdempotencyKey<T>(
   };
   try {
     const result = await client.post<T>(path, body, options);
-    slot.release();
+    slot.release(body);
     return result;
   } catch (error) {
     if (error instanceof CarelogHttpError && (error.status === 400 || error.status === 409)) {
-      slot.release();
+      slot.release(body);
     }
     throw error;
   }
