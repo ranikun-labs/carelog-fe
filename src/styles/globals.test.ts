@@ -27,6 +27,8 @@ describe('Carelog semantic design tokens (Foundation v1.0.0)', () => {
     expect(colorToken('--warning')).toBe('#8a4a00');
     expect(colorToken('--warning-bg')).toBe('#fff1d6');
     expect(colorToken('--border')).toBe('#e5e8eb');
+    // DS surface.overlay (bef51e9 semantic.light)
+    expect(colorToken('--surface-overlay')).toBe('#ffffff');
   });
 
   it('keeps every RPL-56 token name as an alias of a Foundation token', () => {
@@ -103,6 +105,8 @@ describe('Carelog semantic design tokens (Foundation v1.0.0)', () => {
   it('redefines the full palette and every alias for dark (no light values inherited)', () => {
     document.documentElement.classList.add('dark');
 
+    // DS surface.overlay (bef51e9 semantic.dark)
+    expect(colorToken('--surface-overlay')).toBe('#22262b');
     expect(colorToken('--primary')).toBe('#3cb7ab');
     expect(colorToken('--brand-deep')).toBe('#8fe0d6');
     expect(colorToken('--brand-subtle')).toBe('#0f2e2c');
