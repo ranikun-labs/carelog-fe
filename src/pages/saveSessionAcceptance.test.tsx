@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { Link, Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { vi } from 'vitest';
@@ -585,8 +585,8 @@ describe('regression pins for independent review findings (#53 HEAD 09a1df3)', (
     });
     await flush();
     await flush();
-    // 성공한 입력의 폼은 다시 열리지 않는다(재제출 경로 없음).
-    expect(document.querySelector('[data-event-form]')).toBeNull();
+    // 성공한 입력의 폼은 다시 열리지 않는다(재제출 경로 없음). 닫힘 애니메이션(200ms) 뒤 사라진다.
+    await waitFor(() => expect(document.querySelector('[data-event-form]')).toBeNull());
     expect(ports.event.create.fn).toHaveBeenCalledTimes(1);
   });
 });

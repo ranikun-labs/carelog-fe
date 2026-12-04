@@ -419,6 +419,79 @@
   }
 }
 
+/* 움직임 토큰: 열림 280ms ease-out, 닫힘 200ms ease-in, 이동 8px. 시간 값은 이 세 가지만 쓴다(TS 쪽 motion.ts와 같아야 함). */
+:root {
+  --motion-enter-duration: 280ms;
+  --motion-exit-duration: 200ms;
+  --motion-travel: 8px;
+}
+
+/* 인라인 패널·확인 Dialog 공용. data-motion(rise|fade)은 감소 모드 분기(JS)에서 정한다. 이동은 rise에만 있다. */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-travel));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-rise-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--motion-travel));
+  }
+}
+
+[data-motion][data-motion-state='enter'] {
+  animation: motion-fade-in var(--motion-enter-duration) ease-out both;
+}
+
+[data-motion='rise'][data-motion-state='enter'] {
+  animation-name: motion-rise-in;
+}
+
+[data-motion][data-motion-state='exit'] {
+  animation: motion-fade-out var(--motion-exit-duration) ease-in both;
+}
+
+[data-motion='rise'][data-motion-state='exit'] {
+  animation-name: motion-rise-out;
+}
+
+/* 배경(::backdrop)은 창과 같은 시간으로 fade한다. */
+dialog[data-motion][data-motion-state='enter']::backdrop {
+  animation: motion-fade-in var(--motion-enter-duration) ease-out both;
+}
+
+dialog[data-motion][data-motion-state='exit']::backdrop {
+  animation: motion-fade-out var(--motion-exit-duration) ease-in both;
+}
+
 @keyframes event-highlight {
   0% {
     background-color: var(--accent-primary-bg);

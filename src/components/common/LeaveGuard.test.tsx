@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { Link, RouterProvider, createMemoryRouter } from 'react-router';
 import { vi } from 'vitest';
@@ -74,10 +74,13 @@ describe('LeaveGuard', () => {
     fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
     await act(async () => undefined);
     await act(async () => undefined);
-    expect(screen.queryByText('작성 중인 내용이 사라져요')).not.toBeInTheDocument();
+    // 확인창은 닫힘 애니메이션(200ms) 뒤 사라지고, 포커스는 그 뒤에 돌아간다.
+    await waitFor(() =>
+      expect(screen.queryByText('작성 중인 내용이 사라져요')).not.toBeInTheDocument(),
+    );
     expect(router.state.location.pathname).toBe('/form');
     expect(screen.getByLabelText('메모')).toHaveValue('메모 내용');
-    expect(screen.getByLabelText('메모')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('메모')).toHaveFocus());
   });
 
   it('guards browser back (POP) the same way, and "나가기" discards and leaves', async () => {

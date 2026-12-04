@@ -10,6 +10,7 @@ import {
   getOverdueCustomerEvents,
   getUpcomingCustomerEvents,
 } from '@/components/customers/customerDetailModel';
+import { MotionPanel } from '@/components/common/MotionPanel';
 import { PageHeader } from '@/components/common/PageHeader';
 import {
   AdaptiveSurface,
@@ -400,25 +401,30 @@ export function CustomerDetailPage({
             }
           />
 
-          {isCreating && createEvent ? (
-            <EventForm
-              mode="create"
-              customerName={currentCustomer.displayName}
-              now={now}
-              initialValues={inlineEventDraft}
-              onDraftChange={handleInlineDraftChange}
-              onDiscard={() => draftStore?.clearInlineEventDraft(currentCustomer.id)}
-              saveKey={inlineSaveKey}
-              onSubmit={handleCreate}
-              onValidationFailure={() => eventCreateActivation?.clearCreateReturnProvenance()}
-              onCancel={() => {
-                eventCreateActivation?.clearCreateReturnProvenance();
-                draftStore?.clearInlineEventDraft(currentCustomer.id);
-                setCreatingCustomerId(null);
-                addEventTriggerRef.current?.focus();
-              }}
-            />
-          ) : null}
+          {/* 닫힘 애니메이션(200ms) 동안 폼을 유지하려고 열림 여부만 패널에 넘긴다. 닫힌 뒤에는 폼이 마운트되지 않는다. */}
+          {/* 고객이 바뀌면 key로 즉시 새로 마운트해, 이전 고객의 폼이 닫힘 애니메이션으로 남지 않게 한다. */}
+          <MotionPanel key={currentCustomer.id} open={isCreating && Boolean(createEvent)}>
+            {createEvent ? (
+              <EventForm
+                mode="create"
+                customerName={currentCustomer.displayName}
+                now={now}
+                initialValues={inlineEventDraft}
+                // 닫는 중(isCreating=false)에는 draft를 다시 쓰지 않는다. 쓰면 방금 지운 draft가 되살아난다.
+                onDraftChange={isCreating ? handleInlineDraftChange : undefined}
+                onDiscard={() => draftStore?.clearInlineEventDraft(currentCustomer.id)}
+                saveKey={inlineSaveKey}
+                onSubmit={handleCreate}
+                onValidationFailure={() => eventCreateActivation?.clearCreateReturnProvenance()}
+                onCancel={() => {
+                  eventCreateActivation?.clearCreateReturnProvenance();
+                  draftStore?.clearInlineEventDraft(currentCustomer.id);
+                  setCreatingCustomerId(null);
+                  addEventTriggerRef.current?.focus();
+                }}
+              />
+            ) : null}
+          </MotionPanel>
 
           <CustomerMemo memo={explicitMemo} />
           {hasDetailData ? (
