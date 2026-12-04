@@ -35,7 +35,8 @@ for (const failure of ['NETWORK', 'SERVER'] as const) {
 
     const notice = page.locator('[data-event-form-error]');
     await expect(notice).toBeVisible();
-    await expect(page.locator('[data-auth-operation-error]')).toBeVisible();
+    // RPL-253: a single save failure is announced only inside the form, so the global banner stays hidden.
+    await expect(page.locator('[data-auth-operation-error]')).toHaveCount(0);
 
     // The notice's center point must hit the notice itself: not the banner, not the bottom navigation,
     // and not a point scrolled out of the viewport.
