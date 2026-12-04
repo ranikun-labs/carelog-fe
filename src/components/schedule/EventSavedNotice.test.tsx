@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 import { EventSavedNotice } from '@/components/schedule/EventSavedNotice';
 import { I18nProvider } from '@/i18n/I18nContext';
@@ -277,4 +277,94 @@ describe('EventSavedNotice', () => {
     });
     expect(noticeRegion()).toBeEmptyDOMElement();
   }, 10000);
+
+  describe('motion (등장·퇴장·감소 모드)', () => {
+    const originalMatchMedia = window.matchMedia;
+
+    function mockReducedMotion(matches: boolean) {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          onchange: null,
+          dispatchEvent: () => false,
+        })),
+      });
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    });
+
+    async function showFirstSentence() {
+      renderHarness();
+      fireEvent.click(saveButton());
+      await settle();
+      nextFrame();
+    }
+
+    it('enters with the rise class, exits after 6s in the exit phase, and unmounts after 120ms', async () => {
+      useFrameClock();
+      mockReducedMotion(false);
+      await showFirstSentence();
+      const enter = noticeRegion().querySelector('p')!;
+      expect(enter).toHaveAttribute('data-phase', 'enter');
+      expect(enter).toHaveClass('event-saved-notice-rise-in');
+
+      act(() => vi.advanceTimersByTime(6000));
+      const exit = noticeRegion().querySelector('p')!;
+      expect(exit).toHaveAttribute('data-phase', 'exit');
+      expect(exit).toHaveClass('event-saved-notice-rise-out', 'pointer-events-none');
+
+      act(() => vi.advanceTimersByTime(119));
+      expect(noticeRegion().querySelector('p')).toHaveAttribute('data-phase', 'exit');
+      act(() => vi.advanceTimersByTime(1));
+      expect(noticeRegion().querySelector('p')).toBeNull();
+    });
+
+    it('uses opacity-only classes under reduced motion', async () => {
+      useFrameClock();
+      mockReducedMotion(true);
+      await showFirstSentence();
+      const enter = noticeRegion().querySelector('p')!;
+      expect(enter).toHaveClass('event-saved-notice-fade-in');
+      expect(enter).not.toHaveClass('event-saved-notice-rise-in');
+
+      act(() => vi.advanceTimersByTime(6000));
+      const exit = noticeRegion().querySelector('p')!;
+      expect(exit).toHaveClass('event-saved-notice-fade-out');
+      expect(exit).not.toHaveClass('event-saved-notice-rise-out');
+      act(() => vi.advanceTimersByTime(120));
+      expect(noticeRegion().querySelector('p')).toBeNull();
+    });
+
+    it('a save during the exit cancels the exit and keeps exactly one sentence', async () => {
+      useFrameClock();
+      mockReducedMotion(false);
+      await showFirstSentence();
+      act(() => vi.advanceTimersByTime(6000));
+      expect(noticeRegion().querySelector('p')).toHaveAttribute('data-phase', 'exit');
+
+      fireEvent.click(saveButton());
+      await settle();
+      nextFrame();
+      act(() => vi.advanceTimersByTime(120));
+
+      const paragraphs = document.querySelectorAll('[data-event-saved-notice] p');
+      expect(paragraphs).toHaveLength(1);
+      expect(paragraphs[0]).toHaveAttribute('data-phase', 'enter');
+      expect(paragraphs[0]).toHaveTextContent('11:00 일정을 저장했어요.');
+    });
+  });
 });

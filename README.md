@@ -1,9 +1,6 @@
 # Carelog
 
-Mobile-first React frontend for Carelog — a generic customer relationship tool that keeps
-customer context, timeline entries, and follow-up work in one place. Built on a localized public
-site, a mobile app shell, typed ko/en messages, pre-rendering, accessible navigation, and reusable
-UI primitives.
+Carelog는 오래 이어지는 고객 관계에서 기록이 필요한 일정과 다음 할 일을 먼저 보여줍니다. 첫 적용은 물리치료사와 환자의 방문 관리입니다.
 
 ## Quick start
 
