@@ -358,6 +358,79 @@ for (const failure of ['NETWORK', 'SERVER'] as const) {
   });
 }
 
+for (const failure of ['NETWORK', 'SERVER'] as const) {
+  for (const attempt of [1, 2, 3]) {
+    test(`RPL-258: ${failure} notice fits inside the scroll container at 393x320 (run ${attempt})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 393, height: 320 });
+      await injectCreateFailure(page, failure);
+      await page.addInitScript(() => {
+        const state = window as unknown as { rpl258NoticeScrolls: number };
+        state.rpl258NoticeScrolls = 0;
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (options) {
+          if (this.querySelector(':scope > [data-event-form-error]')) state.rpl258NoticeScrolls++;
+          scrollIntoView.call(this, options);
+        };
+      });
+      await page.goto('/app/customers/customer-tenant-1');
+      await page.getByRole('button', ADD_EVENT_BUTTON).click();
+      const form = page.locator('[data-event-form]');
+      const descriptor = form.locator('[data-event-field="descriptor"]');
+      await descriptor.fill(`RPL-258 ${failure} ${attempt}`);
+      await form.locator('[data-event-field="scheduledAt"]').fill('2099-12-01T10:00');
+      await descriptor.focus();
+      await page.keyboard.press('Enter');
+
+      const notice = form.locator('[data-event-form-error]');
+      await expect(notice).toBeVisible();
+      await expect(descriptor).toBeFocused();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => (window as unknown as { rpl258NoticeScrolls: number }).rpl258NoticeScrolls,
+          ),
+        )
+        .toBe(1);
+
+      const bounds = await notice.evaluate((element) => {
+        let scroller = element.parentElement;
+        while (scroller && !/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)) {
+          scroller = scroller.parentElement;
+        }
+        if (!scroller) throw new Error('Expected a scroll container for the error notice');
+        const box = element.getBoundingClientRect();
+        const scrollerBox = scroller.getBoundingClientRect();
+        const scrollportTop = scrollerBox.top + scroller.clientTop;
+        const scrollportBottom = scrollportTop + scroller.clientHeight;
+        const scrollportLeft = scrollerBox.left + scroller.clientLeft;
+        const scrollportRight = scrollportLeft + scroller.clientWidth;
+        return {
+          noticeTop: box.top,
+          noticeBottom: box.bottom,
+          noticeLeft: box.left,
+          noticeRight: box.right,
+          scrollportTop,
+          scrollportBottom,
+          scrollportLeft,
+          scrollportRight,
+        };
+      });
+      expect(bounds.noticeTop, JSON.stringify(bounds)).toBeGreaterThanOrEqual(bounds.scrollportTop);
+      expect(bounds.noticeBottom, JSON.stringify(bounds)).toBeLessThanOrEqual(
+        bounds.scrollportBottom,
+      );
+      expect(bounds.noticeLeft, JSON.stringify(bounds)).toBeGreaterThanOrEqual(
+        bounds.scrollportLeft,
+      );
+      expect(bounds.noticeRight, JSON.stringify(bounds)).toBeLessThanOrEqual(
+        bounds.scrollportRight,
+      );
+    });
+  }
+}
+
 // Codex MAJOR: after the two-pane create view closes at 1440px, the notice must follow the main content center.
 test('save notice follows the main content center after the two-pane create view closes at 1440px', async ({
   page,

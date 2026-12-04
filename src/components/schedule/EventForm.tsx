@@ -79,8 +79,9 @@ function isFullyVisible(element: HTMLElement): boolean {
     scroller = scroller.parentElement;
   }
   const box = element.getBoundingClientRect();
-  const bounds = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-  return box.top >= bounds.top && box.bottom <= bounds.bottom;
+  if (!scroller) return box.top >= 0 && box.bottom <= window.innerHeight;
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+  return box.top >= top && box.bottom <= top + scroller.clientHeight;
 }
 
 export function EventForm({
@@ -443,7 +444,8 @@ export function EventForm({
 
         {displayedError ? (
           <div ref={errorRef} className="mt-4">
-            <Notice tone="danger" data-event-form-error>
+            {/* 상단 오류 배너로 스크롤 영역이 줄어도 여러 줄 안내 전체가 들어가도록 세로 여백을 줄인다. */}
+            <Notice tone="danger" data-event-form-error className="py-3">
               {displayedError}
             </Notice>
           </div>
