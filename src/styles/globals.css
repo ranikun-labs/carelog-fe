@@ -432,6 +432,74 @@
   animation: event-highlight 1.6s ease-out both;
 }
 
+/* 저장 알림(EventSavedNotice): 등장 200ms ease-out, 퇴장 120ms ease-in. 감소 모드는 EventSavedNotice가 fade 클래스를 고른다. */
+@keyframes event-saved-notice-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes event-saved-notice-rise-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes event-saved-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.event-saved-notice-rise-in {
+  animation: event-saved-notice-rise-in 200ms ease-out both;
+}
+
+.event-saved-notice-rise-out {
+  animation: event-saved-notice-rise-out 120ms ease-in both;
+}
+
+.event-saved-notice-fade-in {
+  animation: event-saved-notice-fade 200ms ease-out both;
+}
+
+.event-saved-notice-fade-out {
+  animation: event-saved-notice-fade 120ms ease-in reverse both;
+}
+
+/* 폼 안 저장 실패 안내(EventForm): 나타날 때만 opacity 200ms ease-out. 위치·스크롤 계약(RPL-258)을 바꾸지 않도록 이동은 없다. */
+@keyframes event-form-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.event-form-notice-fade-in {
+  animation: event-form-notice-fade 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-form-notice-fade-in {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .event-highlight {
     animation: none;
