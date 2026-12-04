@@ -11,6 +11,8 @@ import {
 } from '@/state/EventStoreContext';
 
 const NOTICE_VISIBLE_MS = 6000;
+// 디자인 시스템 §1: 등장은 CSS(200ms ease-out, globals.css), 퇴장은 120ms ease-in 뒤에 unmount한다.
+const NOTICE_EXIT_MS = 120;
 // 디자인 시스템 v1.1 §1.6·§1.7: 떠 있는 알림은 폰에서 하단 메뉴 바로 위 space-8, 넓은 화면에서 화면 아래 space-16에 둔다.
 // 폰의 아래 기준은 실제 메뉴 요소의 윗선이다(높이를 상수로 두지 않는다). 메뉴가 안 보이면(넓은 화면) CSS 기본값을 쓴다.
 const SPACE_8_PX = 8;
@@ -19,6 +21,16 @@ const WIDE_SCREEN_MIN_PX = 768; // md
 const WIDE_NOTICE_MAX_WIDTH_PX = 360; // §1.7 넓은 화면 최대 폭
 
 type ShownNotice = { seq: number; customerId: string | undefined; text: string };
+type NoticePhase = 'enter' | 'exit';
+
+/** 감소 모드면 이동 없이 opacity만 쓴다. 판독 불가(matchMedia 없음 등)면 기본 모션. */
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  } catch {
+    return false;
+  }
+}
 
 /** 이 영역이 이 요청을 받을 수 있는지. 고객 상세는 그 고객만, 일정 화면(고객 미지정)은 모두. */
 function isInScope(notice: SavedNoticeRequest, customerId: string | undefined): boolean {
@@ -81,6 +93,7 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
   const consume = store?.consumeSavedNotice;
   const getEvent = store?.getEvent;
   const [shown, setShown] = useState<ShownNotice | null>(null);
+  const [phase, setPhase] = useState<NoticePhase>('enter');
   const containerRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<NoticeBox | null>(null);
 
@@ -101,6 +114,7 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
         consume?.(notice.seq);
         return;
       }
+      setPhase('enter');
       setShown({
         seq: notice.seq,
         customerId,
@@ -117,11 +131,18 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
     if (shown) consume?.(shown.seq);
   }, [consume, shown]);
 
+  // 6초가 지나면 퇴장으로 바꾸고, 퇴장이 끝나면 unmount한다. 퇴장 중 새 요청이 오면 phase가 enter로 바뀌어 두 타이머가 정리되므로 퇴장이 취소된다.
   useEffect(() => {
-    if (!shown) return;
-    const timeoutId = window.setTimeout(() => setShown(null), NOTICE_VISIBLE_MS);
+    if (!shown || phase !== 'enter') return;
+    const timeoutId = window.setTimeout(() => setPhase('exit'), NOTICE_VISIBLE_MS);
     return () => window.clearTimeout(timeoutId);
-  }, [shown]);
+  }, [shown, phase]);
+
+  useEffect(() => {
+    if (!shown || phase !== 'exit') return;
+    const timeoutId = window.setTimeout(() => setShown(null), NOTICE_EXIT_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [shown, phase]);
 
   // 알림이 보이는 동안 칸과 레이아웃의 변화를 따라간다. 칸 크기가 바뀌면 ResizeObserver가, 칸이 바뀌어 창 크기는 그대로인
   // 경우(두 칸이 닫히는 경우 등)는 DOM 변경을 보는 MutationObserver가 알린다. 같은 값이면 다시 그리지 않는다.
@@ -153,11 +174,22 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
 
   // 컨테이너는 높이 0이라 본문 흐름을 밀지 않는다. 문장은 fixed로 떠서 본문 위에 놓이고 클릭은 통과한다.
   // 밀면 방금 누른 자리의 행이 바뀌어 잘못 고르게 되므로 흐름 밖에 둔다. 위치는 설계 §1.6을 따르고, 제목·버튼을 가리지 않는지는 e2e로 확인한다.
+  const reduceMotion = prefersReducedMotion();
+  const motionClass =
+    phase === 'enter'
+      ? reduceMotion
+        ? 'event-saved-notice-fade-in'
+        : 'event-saved-notice-rise-in'
+      : reduceMotion
+        ? 'event-saved-notice-fade-out'
+        : 'event-saved-notice-rise-out';
+
   return (
     <div role="status" data-event-saved-notice ref={containerRef} className="h-0">
       {shown ? (
         <p
           key={shown.seq}
+          data-phase={phase}
           style={
             box
               ? {
@@ -169,6 +201,7 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
           }
           className={cn(
             'bg-surface-overlay text-foreground type-body rounded-inset shadow-overlay pointer-events-none fixed z-30 flex items-center gap-2 px-4 py-3 font-semibold break-keep',
+            motionClass,
             box ? null : 'inset-x-4',
             // 기본(넓은 화면, 또는 측정 전): 화면 아래 space-16 + 안전 영역. 폰은 위 style.bottom(메뉴 윗선 기준)이 이긴다.
             'bottom-[calc(16px+env(safe-area-inset-bottom))]',

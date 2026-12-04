@@ -443,7 +443,7 @@ export function EventForm({
         </div>
 
         {displayedError ? (
-          <div ref={errorRef} className="mt-4">
+          <div ref={errorRef} className="event-form-notice-fade-in mt-4">
             {/* 상단 오류 배너로 스크롤 영역이 줄어도 여러 줄 안내 전체가 들어가도록 세로 여백을 줄인다. */}
             <Notice tone="danger" data-event-form-error className="py-3">
               {displayedError}
