@@ -401,18 +401,31 @@ for (const failure of ['NETWORK', 'SERVER'] as const) {
         }
         if (!scroller) throw new Error('Expected a scroll container for the error notice');
         const box = element.getBoundingClientRect();
-        const scrollportTop = scroller.getBoundingClientRect().top + scroller.clientTop;
+        const scrollerBox = scroller.getBoundingClientRect();
+        const scrollportTop = scrollerBox.top + scroller.clientTop;
         const scrollportBottom = scrollportTop + scroller.clientHeight;
+        const scrollportLeft = scrollerBox.left + scroller.clientLeft;
+        const scrollportRight = scrollportLeft + scroller.clientWidth;
         return {
           noticeTop: box.top,
           noticeBottom: box.bottom,
+          noticeLeft: box.left,
+          noticeRight: box.right,
           scrollportTop,
           scrollportBottom,
+          scrollportLeft,
+          scrollportRight,
         };
       });
       expect(bounds.noticeTop, JSON.stringify(bounds)).toBeGreaterThanOrEqual(bounds.scrollportTop);
       expect(bounds.noticeBottom, JSON.stringify(bounds)).toBeLessThanOrEqual(
         bounds.scrollportBottom,
+      );
+      expect(bounds.noticeLeft, JSON.stringify(bounds)).toBeGreaterThanOrEqual(
+        bounds.scrollportLeft,
+      );
+      expect(bounds.noticeRight, JSON.stringify(bounds)).toBeLessThanOrEqual(
+        bounds.scrollportRight,
       );
     });
   }
