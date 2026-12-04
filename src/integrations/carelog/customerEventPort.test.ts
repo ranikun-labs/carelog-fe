@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CustomerEvent } from '@/domain/customerEvent';
+import { CarelogHttpError } from '@/integrations/carelog/errors';
 import {
   createCarelogCustomerEventPort,
   createCustomerHistoryQuery,
@@ -153,5 +154,32 @@ describe('Carelog CustomerEvent port', () => {
       /both from and to/,
     );
     expect(client.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
+  it('sends an Idempotency-Key header on create and keeps it for a same-body retry', async () => {
+    const client = {
+      get: vi.fn(),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogHttpError(500, {}))
+        .mockResolvedValueOnce(planned),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerEventPort(client);
+    const input = {
+      status: 'PLANNED' as const,
+      customerId,
+      scheduledAt: '2026-08-20T10:00:00+09:00',
+    };
+
+    await expect(port.create(input)).rejects.toThrow();
+    await port.create(input);
+
+    const keyOf = (call: unknown[]) =>
+      (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+    expect(keyOf(client.post.mock.calls[0])).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keyOf(client.post.mock.calls[1])).toBe(keyOf(client.post.mock.calls[0]));
   });
 });

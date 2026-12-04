@@ -7,6 +7,7 @@ import {
   toCustomerEditBody,
 } from '@/integrations/carelog/mappers';
 import type { CarelogHttpClient } from '@/integrations/carelog/httpClient';
+import { createIdempotencySlot, postWithIdempotencyKey } from '@/integrations/carelog/idempotency';
 
 const CUSTOMERS_PATH = '/api/v1/users/customers';
 
@@ -22,6 +23,7 @@ export interface CustomerPort {
 }
 
 export function createCarelogCustomerPort(client: CarelogHttpClient): CustomerPort {
+  const createSlot = createIdempotencySlot();
   return {
     async list() {
       const payload = await client.get<unknown>(CUSTOMERS_PATH);
@@ -37,7 +39,12 @@ export function createCarelogCustomerPort(client: CarelogHttpClient): CustomerPo
 
     async create(input) {
       return mapCustomerResponse(
-        await client.post<unknown>(CUSTOMERS_PATH, toCustomerCreateBody(input)),
+        await postWithIdempotencyKey<unknown>(
+          client,
+          CUSTOMERS_PATH,
+          toCustomerCreateBody(input),
+          createSlot,
+        ),
       );
     },
 

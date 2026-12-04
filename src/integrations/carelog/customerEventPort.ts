@@ -11,6 +11,7 @@ import {
   toCustomerEventCreateBody,
   toCustomerEventPatchBody,
 } from '@/integrations/carelog/mappers';
+import { createIdempotencySlot, postWithIdempotencyKey } from '@/integrations/carelog/idempotency';
 import type { CarelogTimeRange } from '@/integrations/carelog/timeRange';
 
 const EVENTS_PATH = '/api/v1/customer-events';
@@ -36,6 +37,7 @@ export interface CustomerEventPort {
 }
 
 export function createCarelogCustomerEventPort(client: CarelogHttpClient): CustomerEventPort {
+  const createSlot = createIdempotencySlot();
   return {
     async list(query) {
       validateListQuery(query);
@@ -59,7 +61,12 @@ export function createCarelogCustomerEventPort(client: CarelogHttpClient): Custo
 
     async create(input) {
       return mapCustomerEventResponse(
-        await client.post<unknown>(EVENTS_PATH, toCustomerEventCreateBody(input)),
+        await postWithIdempotencyKey<unknown>(
+          client,
+          EVENTS_PATH,
+          toCustomerEventCreateBody(input),
+          createSlot,
+        ),
       );
     },
 
