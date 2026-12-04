@@ -188,7 +188,7 @@ describe('Carelog CustomerEvent create Idempotency-Key (RPL-255)', () => {
       [];
     const client = {
       get: vi.fn(),
-      post: vi.fn(
+      post: vi.fn().mockImplementation(
         () =>
           new Promise<CustomerEvent>((resolve, reject) => {
             pending.push({ resolve, reject });
