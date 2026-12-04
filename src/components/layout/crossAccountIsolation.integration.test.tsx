@@ -468,7 +468,7 @@ it('preserves the production login form and its error when credentials are rejec
       />
     </MemoryRouter>,
   );
-  const account = await screen.findByLabelText('계정');
+  const account = await screen.findByLabelText('이메일');
   const secret = screen.getByLabelText('비밀번호');
   fireEvent.change(account, { target: { value: 'synthetic-invalid' } });
   fireEvent.change(secret, { target: { value: 'synthetic-test' } });
