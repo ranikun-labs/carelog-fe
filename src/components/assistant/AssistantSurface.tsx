@@ -245,31 +245,34 @@ export function AssistantSurface({
             </section>
           ) : null}
 
-          <section className="mt-6" aria-labelledby="assistant-suggested-title">
-            <h2 id="assistant-suggested-title" className="text-text-primary text-lg font-semibold">
-              {t('assistant.suggestedTitle')}
-            </h2>
-            {adapter ? (
+          {adapter ? (
+            <section className="mt-6" aria-labelledby="assistant-suggested-title">
+              <h2
+                id="assistant-suggested-title"
+                className="text-text-primary text-lg font-semibold"
+              >
+                {t('assistant.suggestedTitle')}
+              </h2>
               <p className="text-text-secondary mt-1 text-sm">
                 {t('assistant.initialDescription')}
               </p>
-            ) : null}
-            <div className="mt-3 grid gap-2" data-assistant-suggested-actions>
-              {actions.map((action) => (
-                <Button
-                  key={action.id}
-                  type="button"
-                  variant="outline"
-                  className="h-auto min-h-11 justify-start text-left whitespace-normal"
-                  disabled={!adapter || isLoading}
-                  data-assistant-suggested-action={action.id}
-                  onClick={() => chooseSuggestedAction(action)}
-                >
-                  {action.label}
-                </Button>
-              ))}
-            </div>
-          </section>
+              <div className="mt-3 grid gap-2" data-assistant-suggested-actions>
+                {actions.map((action) => (
+                  <Button
+                    key={action.id}
+                    type="button"
+                    variant="outline"
+                    className="h-auto min-h-11 justify-start text-left whitespace-normal"
+                    disabled={isLoading}
+                    data-assistant-suggested-action={action.id}
+                    onClick={() => chooseSuggestedAction(action)}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <form
             className="border-border-default mt-6 rounded-lg border p-4"

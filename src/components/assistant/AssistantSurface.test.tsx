@@ -69,8 +69,16 @@ describe('Assistant surface', () => {
       '/app/customers',
     );
     expect(screen.getByRole('link', { name: '일정에서 상담 내용 확인하기' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '최근 흐름 정리' })).toBeDisabled();
+    expect(screen.queryByRole('heading', { name: '추천 질문' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '최근 흐름 정리' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '정리 결과' })).not.toBeInTheDocument();
+  });
+
+  it('shows the four suggested questions only when the adapter is connected', () => {
+    renderSurface();
+
+    expect(screen.getByRole('heading', { name: '추천 질문' })).toBeVisible();
+    expect(document.querySelectorAll('[data-assistant-suggested-action]')).toHaveLength(4);
   });
 
   it('moves from loading to a bounded fixture result and prevents duplicate requests', async () => {
