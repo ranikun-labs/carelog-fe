@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { CUSTOMER_FIXTURE_RECORDS, landlordTenantScenario } from '@/fixtures/scenarios';
@@ -36,7 +36,7 @@ function renderAt(customerId: string, props: CustomerDetailPageProps = {}) {
 describe('CustomerDetailPage', () => {
   it.each(['PLANNED', 'OCCURRED'] as const)(
     'returns keyboard focus to the existing add-event trigger after cancelling %s entry',
-    (status) => {
+    async (status) => {
       const createEvent = vi.fn();
       renderAt(landlordTenantScenario.customer.id, { onCreateEvent: createEvent });
       const trigger = screen.getByRole('button', { name: '일정 추가' });
@@ -47,7 +47,8 @@ describe('CustomerDetailPage', () => {
       cancel.focus();
       expect(cancel).toHaveFocus();
       fireEvent.click(cancel);
-      expect(document.querySelector('[data-event-form]')).toBeNull();
+      // 닫힘 애니메이션(200ms) 뒤 unmount된다. 제거 자체는 그대로 확인한다.
+      await waitFor(() => expect(document.querySelector('[data-event-form]')).toBeNull());
       expect(trigger).toHaveFocus();
       expect(createEvent).not.toHaveBeenCalled();
     },
@@ -135,7 +136,7 @@ describe('CustomerDetailPage', () => {
     expect(ai).toHaveClass('bg-control', 'min-h-11');
   });
 
-  it('keeps the open inline event form and its values when the page remounts (rotation across the 1-pane/2-pane boundary)', () => {
+  it('keeps the open inline event form and its values when the page remounts (rotation across the 1-pane/2-pane boundary)', async () => {
     const createEvent = vi.fn();
     const tree = (pageKey: string) => (
       <MemoryRouter initialEntries={[`/app/customers/${landlordTenantScenario.customer.id}`]}>
@@ -175,6 +176,21 @@ describe('CustomerDetailPage', () => {
 
     fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-cancel]')!);
     rerender(tree('after-cancel'));
-    expect(document.querySelector('[data-event-form]')).toBeNull();
+    // 닫힘 애니메이션(200ms) 뒤 unmount된다.
+    await waitFor(() => expect(document.querySelector('[data-event-form]')).toBeNull());
+  });
+
+  it('starts a new inline form empty when re-opened during the exit, so discarded values do not come back', async () => {
+    const createEvent = vi.fn();
+    renderAt(landlordTenantScenario.customer.id, { onCreateEvent: createEvent });
+    fireEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: '버린 값' } });
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-cancel]')!);
+    // 닫힘 애니메이션(200ms) 안에 다시 연다.
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-add-event]')!);
+    expect(screen.getByLabelText('제목')).toHaveValue('');
+    await waitFor(() => expect(document.querySelector('[data-event-form]')).not.toBeNull());
+    expect(screen.getByLabelText('제목')).toHaveValue('');
+    expect(createEvent).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 
+import { useLivePrefersReducedMotion } from '@/components/common/motion';
 import { formatAgendaDateTime, getAgendaCoordinate } from '@/components/schedule/agendaModel';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
@@ -22,15 +23,6 @@ const WIDE_NOTICE_MAX_WIDTH_PX = 360; // §1.7 넓은 화면 최대 폭
 
 type ShownNotice = { seq: number; customerId: string | undefined; text: string };
 type NoticePhase = 'enter' | 'exit';
-
-/** 감소 모드면 이동 없이 opacity만 쓴다. 판독 불가(matchMedia 없음 등)면 기본 모션. */
-function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  } catch {
-    return false;
-  }
-}
 
 /** 이 영역이 이 요청을 받을 수 있는지. 고객 상세는 그 고객만, 일정 화면(고객 미지정)은 모두. */
 function isInScope(notice: SavedNoticeRequest, customerId: string | undefined): boolean {
@@ -174,7 +166,8 @@ export function EventSavedNotice({ customerId }: { customerId?: string }) {
 
   // 컨테이너는 높이 0이라 본문 흐름을 밀지 않는다. 문장은 fixed로 떠서 본문 위에 놓이고 클릭은 통과한다.
   // 밀면 방금 누른 자리의 행이 바뀌어 잘못 고르게 되므로 흐름 밖에 둔다. 위치는 설계 §1.6을 따르고, 제목·버튼을 가리지 않는지는 e2e로 확인한다.
-  const reduceMotion = prefersReducedMotion();
+  // 알림은 항상 마운트돼 있으므로 OS 감소 모드가 켜지면 표시 중에도 곧바로 fade 클래스로 바뀐다.
+  const reduceMotion = useLivePrefersReducedMotion();
   const motionClass =
     phase === 'enter'
       ? reduceMotion

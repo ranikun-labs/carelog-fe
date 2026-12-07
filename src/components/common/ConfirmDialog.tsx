@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
+import { MOTION_EXIT_MS, usePrefersReducedMotion } from '@/components/common/motion';
 import { Button } from '@/components/ui/button';
 
 interface ConfirmDialogProps {
@@ -19,6 +20,8 @@ interface ConfirmDialogProps {
 /**
  * 공통 확인 Dialog(모달). 네이티브 `<dialog>` + showModal()이라 배경 비활성·포커스 가둠·Esc를 브라우저가 맡는다.
  * 의존성 없이 접근 가능한 모달을 얻기 위한 선택이다. 이름·설명은 aria로 연결한다.
+ * 움직임: 열림 280ms ease-out, 닫힘 200ms ease-in(배경 fade + 창 opacity·작은 이동, scale 없음).
+ * 닫힘 애니메이션이 끝날 때까지 dialog를 열어 둔다. 그래서 포커스 복원·close()는 닫힘 끝에 실행된다.
  */
 export function ConfirmDialog({
   open,
@@ -30,17 +33,23 @@ export function ConfirmDialog({
   onConfirm,
   restoreFocusTo,
 }: ConfirmDialogProps) {
+  const reduced = usePrefersReducedMotion();
+  const [mounted, setMounted] = useState(open);
+  // 열리는 순간 같은 렌더에서 dialog를 올린다(showModal은 effect에서 호출되므로 노드가 먼저 있어야 한다).
+  if (open && !mounted) setMounted(true);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(restoreFocusTo);
   const restoreOnCloseRef = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
+  const exiting = mounted && !open;
 
   useEffect(() => {
     restoreFocusRef.current = restoreFocusTo;
   });
 
+  // 열림: 같은 dialog가 이미 떠 있으면(닫는 중 재오픈) 다시 열지 않고 포커스만 맞춘다. 그래서 하나만 보인다.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
@@ -50,18 +59,28 @@ export function ConfirmDialog({
       dialog.setAttribute('open', '');
     }
     cancelRef.current?.focus();
-    return () => {
-      if (typeof dialog.close === 'function' && dialog.open) dialog.close();
-      else dialog.removeAttribute('open');
-      // close()는 모달을 연 요소(예: 눌렀던 내비 링크)로 포커스를 되돌린다. 취소였다면 그 뒤에 입력으로 다시 옮긴다.
+  }, [open, mounted]);
+
+  // 닫힘: 닫힘 애니메이션이 끝난 뒤 native close → 취소였다면 포커스 복원 → unmount.
+  // close()는 모달을 연 요소(예: 눌렀던 내비 링크)로 포커스를 되돌린다. 취소였다면 그 뒤에 입력으로 다시 옮긴다.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open || !mounted || !dialog) return;
+    const timer = setTimeout(() => {
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
       if (restoreOnCloseRef.current) {
         restoreOnCloseRef.current = false;
         restoreFocusRef.current?.()?.focus();
       }
-    };
-  }, [open]);
+      setMounted(false);
+    }, MOTION_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [open, mounted]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   function cancel() {
     restoreOnCloseRef.current = true;
@@ -72,11 +91,16 @@ export function ConfirmDialog({
     <dialog
       ref={dialogRef}
       data-confirm-dialog
+      data-motion={reduced ? 'fade' : 'rise'}
+      data-motion-state={exiting ? 'exit' : 'enter'}
+      // 닫는 중에는 창 전체를 inert로 막아 "나가기"가 취소 뒤에 실행되지 않게 한다(200ms 동안 입력 손실 방지).
+      inert={exiting}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         event.preventDefault();
-        cancel();
+        // 닫는 중 Esc는 무시한다. 같은 취소가 두 번 전달되지 않게 한다.
+        if (!exiting) cancel();
       }}
       className="bg-card text-foreground rounded-sheet shadow-overlay backdrop:bg-scrim m-auto w-[calc(100%-32px)] max-w-sm p-6"
     >
@@ -94,6 +118,7 @@ export function ConfirmDialog({
           type="button"
           variant="neutral"
           data-confirm-dialog-cancel
+          disabled={exiting}
           onClick={cancel}
         >
           {cancelLabel}
@@ -102,6 +127,7 @@ export function ConfirmDialog({
           type="button"
           variant="danger-strong"
           data-confirm-dialog-confirm
+          disabled={exiting}
           onClick={onConfirm}
         >
           {confirmLabel}
