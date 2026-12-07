@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -226,18 +227,26 @@ export function AssistantSurface({
                   <Link
                     to={buildAppCustomersPath()}
                     data-assistant-unavailable-link="customers"
-                    className="border-border-default text-text-primary hover:bg-inset focus-visible:outline-accent-primary flex min-h-11 items-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="border-input bg-surface text-text-primary hover:bg-inset focus-visible:outline-accent-primary rounded-inset flex min-h-11 items-center justify-between gap-2 border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
                   >
-                    {t('assistant.unavailableGoCustomers')}
+                    <span className="break-keep">{t('assistant.unavailableGoCustomers')}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="text-text-tertiary size-5 shrink-0"
+                    />
                   </Link>
                 </li>
                 <li>
                   <Link
                     to={buildAppSchedulePath()}
                     data-assistant-unavailable-link="schedule"
-                    className="border-border-default text-text-primary hover:bg-inset focus-visible:outline-accent-primary flex min-h-11 items-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="border-input bg-surface text-text-primary hover:bg-inset focus-visible:outline-accent-primary rounded-inset flex min-h-11 items-center justify-between gap-2 border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
                   >
-                    {t('assistant.unavailableGoSchedule')}
+                    <span className="break-keep">{t('assistant.unavailableGoSchedule')}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="text-text-tertiary size-5 shrink-0"
+                    />
                   </Link>
                 </li>
               </ul>
@@ -299,7 +308,7 @@ export function AssistantSurface({
             </label>
             <Button
               type="submit"
-              className="mt-3 w-full sm:w-auto"
+              className="disabled:bg-control disabled:text-text-tertiary mt-3 w-full disabled:opacity-100 sm:w-auto"
               disabled={!adapter || isLoading || !question.trim()}
               data-assistant-submit
             >
