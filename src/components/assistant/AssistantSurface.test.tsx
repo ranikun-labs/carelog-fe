@@ -61,7 +61,14 @@ describe('Assistant surface', () => {
   it('does not fabricate a result without an explicitly injected adapter', () => {
     renderSurface(null);
 
-    expect(screen.getByRole('status')).toHaveTextContent('예시 결과를 자동으로 표시하지 않아요.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '예시 결과도 자동으로 보여 드리지 않아요.',
+    );
+    expect(screen.getByRole('link', { name: '고객 목록에서 고객 기록 보기' })).toHaveAttribute(
+      'href',
+      '/app/customers',
+    );
+    expect(screen.getByRole('link', { name: '일정에서 상담 내용 확인하기' })).toBeVisible();
     expect(screen.getByRole('button', { name: '최근 흐름 정리' })).toBeDisabled();
     expect(screen.queryByRole('heading', { name: '정리 결과' })).not.toBeInTheDocument();
   });
@@ -123,9 +130,7 @@ describe('Assistant surface', () => {
     fireEvent.click(screen.getByRole('button', { name: '메모에 추가' }));
     fireEvent.click(screen.getByRole('button', { name: '메모 저장' }));
 
-    expect(
-      await screen.findByText('메모를 저장하지 못했어요. 다시 시도해 주세요.'),
-    ).toBeVisible();
+    expect(await screen.findByText('메모를 저장하지 못했어요. 다시 시도해 주세요.')).toBeVisible();
     expect(screen.getByRole('button', { name: '메모 저장' })).toBeVisible();
     expect(screen.queryByText('고객 메모를 저장했어요.')).not.toBeInTheDocument();
 
