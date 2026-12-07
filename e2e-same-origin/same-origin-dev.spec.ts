@@ -162,7 +162,8 @@ test('signup, password login, reload, save, reload, logout work through the same
   expect(unknownRoute.text).not.toMatch(/<!doctype|<html/i);
   expect(JSON.parse(unknownRoute.text)).toEqual({ status: 404, message: 'Not found.' });
 
-  const duplicateSignup = await page.evaluate(async () => {
+  // Both identifier fields carry the signup email, as the real signup form sends them.
+  const duplicateSignup = await page.evaluate(async (email) => {
     const response = await fetch('/api/v1/auth/carelog/registration', {
       method: 'POST',
       headers: {
@@ -170,14 +171,14 @@ test('signup, password login, reload, save, reload, logout work through the same
         'idempotency-key': crypto.randomUUID(),
       },
       body: JSON.stringify({
-        userId: 'therapist-e2e@example.test',
-        email: 'other@example.test',
+        userId: email,
+        email,
         password: 'another-secret-1',
         name: '다른 사람',
       }),
     });
     return { status: response.status, text: await response.text() };
-  });
+  }, account);
   expect(duplicateSignup.status).toBe(409);
   expect(JSON.parse(duplicateSignup.text)).toMatchObject({ status: 409 });
 
