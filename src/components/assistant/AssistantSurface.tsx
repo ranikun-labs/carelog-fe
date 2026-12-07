@@ -1,5 +1,6 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 
 import type { AssistantAdapter, AssistantResult } from '@/assistant/assistantAdapter';
 import { getAssistantContextKey, type ResolvedAssistantContext } from '@/assistant/assistantTypes';
@@ -7,6 +8,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { AdaptiveSurface, AdaptiveSurfaceContent } from '@/components/layout/adaptiveHostContext';
 import { formatAgendaDateTime } from '@/components/schedule/agendaModel';
 import { Button } from '@/components/ui/button';
+import { buildAppCustomersPath, buildAppSchedulePath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
 import { useOptionalCustomerFormDraft } from '@/state/CustomerFormDraftContext';
 
@@ -200,11 +202,58 @@ export function AssistantSurface({
             </div>
           </section>
 
+          {!adapter ? (
+            <section
+              data-assistant-unavailable
+              role="status"
+              aria-labelledby="assistant-unavailable-title"
+              className="border-border-default bg-subtle mt-6 rounded-lg border p-4"
+            >
+              <h2
+                id="assistant-unavailable-title"
+                className="text-text-primary text-sm font-semibold"
+              >
+                {t('assistant.unavailableTitle')}
+              </h2>
+              <p className="text-text-secondary mt-1 text-sm">
+                {t('assistant.unavailableDescription')}
+              </p>
+              <p className="text-text-secondary mt-3 text-sm font-semibold">
+                {t('assistant.unavailableNowTitle')}
+              </p>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                <li>
+                  <Link
+                    to={buildAppCustomersPath()}
+                    data-assistant-unavailable-link="customers"
+                    className="border-border-default text-text-primary hover:bg-inset focus-visible:outline-accent-primary flex min-h-11 items-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    {t('assistant.unavailableGoCustomers')}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to={buildAppSchedulePath()}
+                    data-assistant-unavailable-link="schedule"
+                    className="border-border-default text-text-primary hover:bg-inset focus-visible:outline-accent-primary flex min-h-11 items-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    {t('assistant.unavailableGoSchedule')}
+                  </Link>
+                </li>
+              </ul>
+              <p className="text-text-tertiary mt-3 text-xs">{t('assistant.unavailableLater')}</p>
+            </section>
+          ) : null}
+
           <section className="mt-6" aria-labelledby="assistant-suggested-title">
             <h2 id="assistant-suggested-title" className="text-text-primary text-lg font-semibold">
               {t('assistant.suggestedTitle')}
             </h2>
-            <p className="text-text-secondary mt-1 text-sm">{t('assistant.initialDescription')}</p>
+            {adapter ? (
+              <p className="text-text-secondary mt-1 text-sm">
+                {t('assistant.initialDescription')}
+              </p>
+            ) : null}
             <div className="mt-3 grid gap-2" data-assistant-suggested-actions>
               {actions.map((action) => (
                 <Button
@@ -222,21 +271,6 @@ export function AssistantSurface({
             </div>
           </section>
 
-          {!adapter ? (
-            <section
-              data-assistant-unavailable
-              role="status"
-              className="border-border-default bg-subtle mt-6 rounded-lg border p-4"
-            >
-              <h2 className="text-text-primary text-sm font-semibold">
-                {t('assistant.unavailableTitle')}
-              </h2>
-              <p className="text-text-secondary mt-1 text-sm">
-                {t('assistant.unavailableDescription')}
-              </p>
-            </section>
-          ) : null}
-
           <form
             className="border-border-default mt-6 rounded-lg border p-4"
             onSubmit={submitQuestion}
@@ -251,7 +285,11 @@ export function AssistantSurface({
                 data-assistant-question
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
-                placeholder={t('assistant.questionPlaceholder')}
+                placeholder={
+                  adapter
+                    ? t('assistant.questionPlaceholder')
+                    : t('assistant.questionUnavailablePlaceholder')
+                }
                 disabled={!adapter || isLoading}
                 className="border-input bg-surface text-text-primary placeholder:text-text-tertiary focus-visible:outline-accent-primary min-h-11 rounded-md border px-3 font-normal outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
               />

@@ -90,6 +90,11 @@ export interface Messages {
     retry: string;
     unavailableTitle: string;
     unavailableDescription: string;
+    unavailableNowTitle: string;
+    unavailableGoCustomers: string;
+    unavailableGoSchedule: string;
+    unavailableLater: string;
+    questionUnavailablePlaceholder: string;
   };
   auth: {
     entry: {

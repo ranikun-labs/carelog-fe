@@ -103,7 +103,14 @@ export const en: Messages = {
     errorDescription: 'The current screen and customer/event data are unchanged.',
     retry: 'Try again',
     unavailableTitle: 'Assistant connection is not configured',
-    unavailableDescription: 'This environment will not show an example result automatically.',
+    unavailableDescription:
+      'Assistant cannot answer questions right now. Example results are not shown automatically.',
+    unavailableNowTitle: 'What you can do now',
+    unavailableGoCustomers: 'Review customer records',
+    unavailableGoSchedule: 'Check schedule and session notes',
+    unavailableLater:
+      'Once connected, you can pick a suggested question or ask your own to organize records.',
+    questionUnavailablePlaceholder: 'You can type a question once Assistant is connected.',
   },
   auth: {
     entry: {
@@ -195,10 +202,14 @@ export const en: Messages = {
     notFound: 'That customer or event is no longer available.',
     conflict: 'The event changed on the server. Refresh and reconcile the latest state.',
     server: 'The service is unavailable for a moment. Your data is preserved.',
-    network: 'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
-    protocol: 'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
-    cancelUnconfirmed: 'We could not confirm whether the event was cancelled. Reload the event status to check.',
-    loadNetwork: 'The connection is unstable, so we could not load this. Check your connection and try again.',
+    network:
+      'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
+    protocol:
+      'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
+    cancelUnconfirmed:
+      'We could not confirm whether the event was cancelled. Reload the event status to check.',
+    loadNetwork:
+      'The connection is unstable, so we could not load this. Check your connection and try again.',
     loadProtocol: 'The server response was invalid, so we could not load this. Try again shortly.',
     configuration: 'The Carelog API is not configured for this application.',
     unknown: 'We could not complete the request. Try again.',
@@ -338,7 +349,8 @@ export const en: Messages = {
     notePlaceholder: 'Leave any useful context.',
     scheduledRequired: 'Enter a scheduled time.',
     scheduledInPast: 'A new scheduled event cannot be saved for a past time. Choose a new time.',
-    timeNonexistent: 'This time does not exist on this device (daylight saving change). Choose another time.',
+    timeNonexistent:
+      'This time does not exist on this device (daylight saving change). Choose another time.',
     occurredRequired: 'Enter a recorded time.',
     cancel: 'Close',
     create: 'Add event',

@@ -96,7 +96,13 @@ export const ko: Messages = {
     errorDescription: '현재 화면과 고객·일정 데이터는 변경되지 않았어요.',
     retry: '다시 시도',
     unavailableTitle: 'Assistant 연결이 준비되지 않았어요',
-    unavailableDescription: '이 환경에서는 예시 결과를 자동으로 표시하지 않아요.',
+    unavailableDescription:
+      '지금은 질문에 답을 받을 수 없어요. 예시 결과도 자동으로 보여 드리지 않아요.',
+    unavailableNowTitle: '지금 할 수 있는 일',
+    unavailableGoCustomers: '고객 목록에서 고객 기록 보기',
+    unavailableGoSchedule: '일정에서 상담 내용 확인하기',
+    unavailableLater: '연결되면 추천 질문을 고르거나 직접 질문해서 기록을 정리할 수 있어요.',
+    questionUnavailablePlaceholder: '연결되면 질문을 입력할 수 있어요.',
   },
   auth: {
     entry: {
@@ -188,9 +194,12 @@ export const ko: Messages = {
     notFound: '요청한 고객 또는 일정이 더 이상 존재하지 않아요.',
     conflict: '최신 일정 상태와 충돌했어요. 화면을 새로 확인해 주세요.',
     server: '서비스가 잠시 응답하지 않아요. 데이터는 보존돼요.',
-    network: '저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 다시 저장하면 같은 내용이 두 번 저장될 수 있어요.',
-    protocol: '저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 다시 저장하면 같은 내용이 두 번 저장될 수 있어요.',
-    cancelUnconfirmed: '일정이 취소됐는지 확인하지 못했어요. 일정 상태를 다시 불러와 확인해 주세요.',
+    network:
+      '저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 다시 저장하면 같은 내용이 두 번 저장될 수 있어요.',
+    protocol:
+      '저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 다시 저장하면 같은 내용이 두 번 저장될 수 있어요.',
+    cancelUnconfirmed:
+      '일정이 취소됐는지 확인하지 못했어요. 일정 상태를 다시 불러와 확인해 주세요.',
     loadNetwork: '연결이 불안정해 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
     loadProtocol: '서버 응답을 이해할 수 없어 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
     configuration: 'Carelog API 설정이 없어 요청을 완료할 수 없어요.',
@@ -331,7 +340,8 @@ export const ko: Messages = {
     notePlaceholder: '필요한 내용을 남겨 주세요.',
     scheduledRequired: '예정 시각을 입력해 주세요.',
     scheduledInPast: '지난 시각으로는 새 일정을 저장할 수 없어요. 예정 시각을 다시 골라 주세요.',
-    timeNonexistent: '이 기기 시간대에는 없는 시각이에요(서머타임 전환 시각). 다른 시각을 골라 주세요.',
+    timeNonexistent:
+      '이 기기 시간대에는 없는 시각이에요(서머타임 전환 시각). 다른 시각을 골라 주세요.',
     occurredRequired: '기록 시각을 입력해 주세요.',
     cancel: '닫기',
     create: '일정 추가',
