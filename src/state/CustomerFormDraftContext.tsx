@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { createSaveAttempt, type SaveAttempt } from '@/integrations/carelog/idempotency';
 import type { EventFormDraft } from '@/state/EventCreateDraftContext';
 
 export interface CustomerFormDraft {
@@ -20,6 +21,9 @@ interface CustomerFormDraftContextValue {
   getInlineEventDraft: (customerId: string) => InlineEventDraft | undefined;
   setInlineEventDraft: (customerId: string, draft: InlineEventDraft) => void;
   clearInlineEventDraft: (customerId: string) => void;
+  /** 인라인 일정 초안의 저장 시도(Idempotency-Key). 초안과 같은 수명: 회전·재마운트로 복원돼도 같은 키, 초안 폐기 시 함께 폐기. */
+  getInlineSaveAttempt: (customerId: string) => SaveAttempt;
+  resetInlineSaveAttempt: (customerId: string) => void;
   getAssistantQuestionDraft: (contextKey: string) => string | undefined;
   setAssistantQuestionDraft: (contextKey: string, question: string) => void;
 }
@@ -61,14 +65,40 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
     });
   }, []);
 
-  const clearInlineEventDraft = useCallback((customerId: string) => {
-    setEventDrafts((current) => {
-      if (!current[customerId]) return current;
-      const next = { ...current };
-      delete next[customerId];
-      return next;
-    });
-  }, []);
+  // 메모리 전용. 렌더와 무관한 값이라 state 갱신 없이 같은 Map을 쓴다.
+  const [inlineSaveAttempts] = useState(() => new Map<string, SaveAttempt>());
+
+  const getInlineSaveAttempt = useCallback(
+    (customerId: string) => {
+      let attempt = inlineSaveAttempts.get(customerId);
+      if (attempt === undefined) {
+        attempt = createSaveAttempt();
+        inlineSaveAttempts.set(customerId, attempt);
+      }
+      return attempt;
+    },
+    [inlineSaveAttempts],
+  );
+
+  const resetInlineSaveAttempt = useCallback(
+    (customerId: string) => {
+      inlineSaveAttempts.delete(customerId);
+    },
+    [inlineSaveAttempts],
+  );
+
+  const clearInlineEventDraft = useCallback(
+    (customerId: string) => {
+      inlineSaveAttempts.delete(customerId);
+      setEventDrafts((current) => {
+        if (!current[customerId]) return current;
+        const next = { ...current };
+        delete next[customerId];
+        return next;
+      });
+    },
+    [inlineSaveAttempts],
+  );
 
   // 도우미 질문 입력: 1단↔2단 회전으로 화면이 다시 마운트돼도 입력 중이던 질문을 이어 쓰게 한다(메모리 보존만, 저장·전송과 무관).
   const [assistantQuestions, setAssistantQuestions] = useState<Record<string, string>>({});
@@ -92,6 +122,8 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
       getInlineEventDraft,
       setInlineEventDraft,
       clearInlineEventDraft,
+      getInlineSaveAttempt,
+      resetInlineSaveAttempt,
       getAssistantQuestionDraft,
       setAssistantQuestionDraft,
     }),
@@ -101,6 +133,8 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
       getAssistantQuestionDraft,
       getDraft,
       getInlineEventDraft,
+      getInlineSaveAttempt,
+      resetInlineSaveAttempt,
       setAssistantQuestionDraft,
       setDraft,
       setInlineEventDraft,
