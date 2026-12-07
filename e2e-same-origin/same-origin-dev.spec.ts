@@ -79,16 +79,16 @@ test('signup, password login, reload, save, reload, logout work through the same
     });
   });
 
-  const account = 'therapist-e2e';
+  // The signup email is the userId now, so the same value drives login and the duplicate check.
+  const account = 'therapist-e2e@example.test';
   const password = 'correct-horse-1';
   const customerName = `E2E 고객 ${Date.now()}`;
   const eventName = `E2E 일정 ${Date.now()}`;
 
   // 1. Self-service signup signs the user in with the password login.
   await page.goto('/auth/signup');
-  await page.locator('[data-auth-field="account"]').fill(account);
   await page.locator('[data-auth-field="name"]').fill('김치료');
-  await page.locator('[data-auth-field="email"]').fill('therapist-e2e@example.test');
+  await page.locator('[data-auth-field="email"]').fill(account);
   await page.locator('[data-auth-field="secret"]').fill(password);
   await page.locator('[data-auth-field="secretConfirmation"]').fill(password);
   await page.getByRole('button', { name: '회원가입', exact: true }).click();
@@ -170,7 +170,7 @@ test('signup, password login, reload, save, reload, logout work through the same
         'idempotency-key': crypto.randomUUID(),
       },
       body: JSON.stringify({
-        userId: 'therapist-e2e',
+        userId: 'therapist-e2e@example.test',
         email: 'other@example.test',
         password: 'another-secret-1',
         name: '다른 사람',
