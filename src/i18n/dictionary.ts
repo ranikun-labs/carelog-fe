@@ -105,11 +105,14 @@ export interface Messages {
       loginDescription: string;
       signupTitle: string;
       signupDescription: string;
-      account: string;
       name: string;
       email: string;
       secret: string;
       secretConfirmation: string;
+      secretRule: string;
+      showSecret: string;
+      showSecretConfirmation: string;
+      showSecretAction: string;
       accountRequired: string;
       accountTooLong: string;
       nameRequired: string;

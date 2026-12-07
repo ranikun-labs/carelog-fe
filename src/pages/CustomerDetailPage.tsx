@@ -10,6 +10,7 @@ import {
   getOverdueCustomerEvents,
   getUpcomingCustomerEvents,
 } from '@/components/customers/customerDetailModel';
+import { MotionPanel } from '@/components/common/MotionPanel';
 import { PageHeader } from '@/components/common/PageHeader';
 import {
   AdaptiveSurface,
@@ -73,6 +74,8 @@ export function CustomerDetailPage({
   const remoteReadsEnabled = eventStore?.remoteReadsEnabled ?? false;
   const [creatingCustomerId, setCreatingCustomerId] = useState<string | null>(null);
   const [retriedCustomerId, setRetriedCustomerId] = useState<string | null>(null);
+  // 새 작성 세션마다 값을 올린다. 닫는 중 다시 열면 같은 패널을 쓰되, 폼 인스턴스는 새로 시작해 버린 값이 되살아나지 않는다.
+  const [createSession, setCreateSession] = useState(0);
   // 인라인 일정 폼의 열림·입력값은 draft에도 둔다. 회전으로 1단↔2단이 바뀌어 화면이 다시 마운트돼도 이어 쓴다.
   const draftStore = useOptionalCustomerFormDraft();
   const inlineEventDraft = draftStore?.getInlineEventDraft(customerId);
@@ -246,10 +249,12 @@ export function CustomerDetailPage({
       onClick={() => {
         saveSession?.clearRecord(inlineSaveKey);
         eventCreateActivation?.beginCreateSession();
-        // 이미 열린 폼(응답 유실 뒤 입력이 남은 상태 포함)은 기존 시도를 유지한다. 새로 여는 경우만 새 시도.
+        // 이미 열린 폼(응답 유실 뒤 입력이 남은 상태 포함)은 저장 시도·입력·폼 key를 모두 유지한다(#73).
+        // 닫혀 있거나 닫히는 중(isCreating=false)이면 초안 폐기로 보고 새 빈 폼(#77 createSession)과 새 시도를 시작한다.
         if (!isCreating) {
           draftStore?.resetInlineSaveAttempt(currentCustomer.id);
           fallbackSaveAttempt.reset();
+          setCreateSession((session) => session + 1);
         }
         setCreatingCustomerId(currentCustomer.id);
       }}
@@ -417,25 +422,31 @@ export function CustomerDetailPage({
             }
           />
 
-          {isCreating && createEvent ? (
-            <EventForm
-              mode="create"
-              customerName={currentCustomer.displayName}
-              now={now}
-              initialValues={inlineEventDraft}
-              onDraftChange={handleInlineDraftChange}
-              onDiscard={() => draftStore?.clearInlineEventDraft(currentCustomer.id)}
-              saveKey={inlineSaveKey}
-              onSubmit={handleCreate}
-              onValidationFailure={() => eventCreateActivation?.clearCreateReturnProvenance()}
-              onCancel={() => {
-                eventCreateActivation?.clearCreateReturnProvenance();
-                draftStore?.clearInlineEventDraft(currentCustomer.id);
-                setCreatingCustomerId(null);
-                addEventTriggerRef.current?.focus();
-              }}
-            />
-          ) : null}
+          {/* 닫힘 애니메이션(200ms) 동안 폼을 유지하려고 열림 여부만 패널에 넘긴다. 닫힌 뒤에는 폼이 마운트되지 않는다. */}
+          {/* 고객이 바뀌면 key로 즉시 새로 마운트해, 이전 고객의 폼이 닫힘 애니메이션으로 남지 않게 한다. */}
+          <MotionPanel key={currentCustomer.id} open={isCreating && Boolean(createEvent)}>
+            {createEvent ? (
+              <EventForm
+                key={createSession}
+                mode="create"
+                customerName={currentCustomer.displayName}
+                now={now}
+                initialValues={inlineEventDraft}
+                // 닫는 중(isCreating=false)에는 draft를 다시 쓰지 않는다. 쓰면 방금 지운 draft가 되살아난다.
+                onDraftChange={isCreating ? handleInlineDraftChange : undefined}
+                onDiscard={() => draftStore?.clearInlineEventDraft(currentCustomer.id)}
+                saveKey={inlineSaveKey}
+                onSubmit={handleCreate}
+                onValidationFailure={() => eventCreateActivation?.clearCreateReturnProvenance()}
+                onCancel={() => {
+                  eventCreateActivation?.clearCreateReturnProvenance();
+                  draftStore?.clearInlineEventDraft(currentCustomer.id);
+                  setCreatingCustomerId(null);
+                  addEventTriggerRef.current?.focus();
+                }}
+              />
+            ) : null}
+          </MotionPanel>
 
           <CustomerMemo memo={explicitMemo} />
           {hasDetailData ? (

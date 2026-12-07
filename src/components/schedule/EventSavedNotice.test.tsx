@@ -333,6 +333,38 @@ describe('EventSavedNotice', () => {
       expect(noticeRegion().querySelector('p')).toBeNull();
     });
 
+    it('switches to opacity-only while shown when reduced motion turns on afterwards', async () => {
+      useFrameClock();
+      const listeners = new Set<() => void>();
+      let reduced = false;
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          get matches() {
+            return reduced;
+          },
+          media: query,
+          addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          onchange: null,
+          dispatchEvent: () => false,
+        })),
+      });
+      await showFirstSentence();
+      expect(noticeRegion().querySelector('p')).toHaveClass('event-saved-notice-rise-in');
+
+      // 알림이 떠 있는 사이 OS 감소 모드를 켠다.
+      reduced = true;
+      act(() => listeners.forEach((listener) => listener()));
+      const enter = noticeRegion().querySelector('p')!;
+      expect(enter).toHaveAttribute('data-phase', 'enter');
+      expect(enter).toHaveClass('event-saved-notice-fade-in');
+      expect(enter).not.toHaveClass('event-saved-notice-rise-in');
+    });
+
     it('uses opacity-only classes under reduced motion', async () => {
       useFrameClock();
       mockReducedMotion(true);

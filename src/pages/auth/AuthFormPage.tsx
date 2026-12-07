@@ -15,6 +15,7 @@ export type AuthFormMode = 'login' | 'signup';
 type ErrorField = 'account' | 'name' | 'email' | 'secret' | 'secretConfirmation' | 'form';
 
 // Mirrors the registration contract: userId/email/name ≤255. The password rule lives in signupPolicy.
+// Login accepts any identifier (email or a legacy account ID), so only the length is bounded here.
 const ACCOUNT_MAX_LENGTH = 255;
 const NAME_MAX_LENGTH = 255;
 const EMAIL_MAX_LENGTH = 255;
@@ -25,6 +26,11 @@ const PASSWORD_PROBLEM_KEY = {
   bytes: 'auth.form.secretBytes',
 } as const satisfies Record<SignupPasswordProblem, MessageKey>;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// One class set for every text input. Name and email used to omit w-full/min-w-0 and the
+// input-token border, which made them overflow a 375px card (see PR body for measurements).
+const INPUT_CLASS =
+  'border-input bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 w-full min-w-0 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function resultMessageKey(result: AuthCommandResult, isSignup: boolean): MessageKey | null {
   if (result.ok) return null;
@@ -46,17 +52,21 @@ function resultMessageKey(result: AuthCommandResult, isSignup: boolean): Message
 export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
   const { t } = useTranslation();
   const { login, signup } = useAuth();
+  // Login identifier. Signup has no separate account field: the email is sent as the userId.
   const [account, setAccount] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [secret, setSecret] = useState('');
   const [secretConfirmation, setSecretConfirmation] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
+  const [showSecretConfirmation, setShowSecretConfirmation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Values at the moment a 503 retry budget ran out. The same-content retry is offered only while they are unchanged.
   const [retrySnapshot, setRetrySnapshot] = useState<string | null>(null);
   const errorId = useId();
+  const secretRuleId = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
   const isSignup = mode === 'signup';
 
@@ -75,7 +85,7 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
     if (isSubmitting) return;
     setRetrySnapshot(null);
     const normalizedAccount = account.trim();
-    if (!normalizedAccount) {
+    if (!isSignup && !normalizedAccount) {
       setError(t('auth.form.accountRequired'));
       setErrorField('account');
       return;
@@ -90,11 +100,6 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
     if (isSignup) {
       const normalizedName = name.trim();
       const normalizedEmail = email.trim();
-      if (normalizedAccount.length > ACCOUNT_MAX_LENGTH) {
-        setError(t('auth.form.accountTooLong'));
-        setErrorField('account');
-        return;
-      }
       if (!normalizedName || normalizedName.length > NAME_MAX_LENGTH) {
         setError(t('auth.form.nameRequired'));
         setErrorField('name');
@@ -120,12 +125,17 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
       setErrorField(null);
       setIsSubmitting(true);
       result = await signup({
-        account: normalizedAccount,
+        account: normalizedEmail,
         name: normalizedName,
         email: normalizedEmail,
         secret,
       });
     } else {
+      if (normalizedAccount.length > ACCOUNT_MAX_LENGTH) {
+        setError(t('auth.form.accountTooLong'));
+        setErrorField('account');
+        return;
+      }
       setError(null);
       setErrorField(null);
       setIsSubmitting(true);
@@ -141,6 +151,11 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
       setRetrySnapshot(currentValuesKey());
     }
   }
+
+  const secretDescribedBy =
+    [isSignup ? secretRuleId : undefined, errorField === 'secret' ? errorId : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   return (
     <section data-auth-form-mode={mode} className="grid grid-cols-1 gap-6">
@@ -164,28 +179,11 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
         aria-busy={isSubmitting}
         aria-describedby={error && errorField === 'form' ? errorId : undefined}
         onSubmit={(event) => void submit(event)}
-        className="border-border-default bg-surface grid grid-cols-1 gap-5 rounded-xl border p-5 sm:p-6"
+        className="border-border-default bg-surface grid min-w-0 grid-cols-1 gap-5 rounded-xl border p-5 sm:p-6"
       >
-        <div className="grid grid-cols-1 gap-2">
-          <label htmlFor={`${mode}-account`} className="text-sm font-semibold">
-            {t('auth.form.account')}
-          </label>
-          <input
-            id={`${mode}-account`}
-            name="account"
-            data-auth-field="account"
-            value={account}
-            onChange={(event) => setAccount(event.target.value)}
-            autoComplete="username"
-            required
-            aria-invalid={errorField === 'account' ? true : undefined}
-            aria-describedby={errorField === 'account' ? errorId : undefined}
-            className="border-input bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 w-full min-w-0 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
-        </div>
         {isSignup ? (
           <>
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-1 gap-2">
               <label htmlFor="signup-name" className="text-sm font-semibold">
                 {t('auth.form.name')}
               </label>
@@ -199,10 +197,10 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
                 data-auth-field="name"
                 aria-invalid={errorField === 'name' ? true : undefined}
                 aria-describedby={errorField === 'name' ? errorId : undefined}
-                className="border-border-default bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                className={INPUT_CLASS}
               />
             </div>
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-1 gap-2">
               <label htmlFor="signup-email" className="text-sm font-semibold">
                 {t('auth.form.email')}
               </label>
@@ -217,47 +215,92 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
                 data-auth-field="email"
                 aria-invalid={errorField === 'email' ? true : undefined}
                 aria-describedby={errorField === 'email' ? errorId : undefined}
-                className="border-border-default bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                className={INPUT_CLASS}
               />
             </div>
           </>
-        ) : null}
-        <div className="grid grid-cols-1 gap-2">
+        ) : (
+          <div className="grid min-w-0 grid-cols-1 gap-2">
+            <label htmlFor="login-account" className="text-sm font-semibold">
+              {t('auth.form.email')}
+            </label>
+            {/* type="text": existing accounts may use a non-email ID, so the format is not enforced. */}
+            <input
+              id="login-account"
+              name="account"
+              type="text"
+              inputMode="email"
+              data-auth-field="account"
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-invalid={errorField === 'account' ? true : undefined}
+              aria-describedby={errorField === 'account' ? errorId : undefined}
+              className={INPUT_CLASS}
+            />
+          </div>
+        )}
+
+        <div className="grid min-w-0 grid-cols-1 gap-2">
           <label htmlFor={`${mode}-secret`} className="text-sm font-semibold">
             {t('auth.form.secret')}
           </label>
-          <input
-            id={`${mode}-secret`}
-            name="secret"
-            type="password"
-            data-auth-field="secret"
-            value={secret}
-            onChange={(event) => setSecret(event.target.value)}
-            autoComplete={isSignup ? 'new-password' : 'current-password'}
-            required
-            aria-invalid={errorField === 'secret' ? true : undefined}
-            aria-describedby={errorField === 'secret' ? errorId : undefined}
-            className="border-input bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 w-full min-w-0 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
+          <div className="relative min-w-0">
+            <input
+              id={`${mode}-secret`}
+              name="secret"
+              type={showSecret ? 'text' : 'password'}
+              data-auth-field="secret"
+              value={secret}
+              onChange={(event) => setSecret(event.target.value)}
+              autoComplete={isSignup ? 'new-password' : 'current-password'}
+              required
+              aria-invalid={errorField === 'secret' ? true : undefined}
+              aria-describedby={secretDescribedBy}
+              className={cn(INPUT_CLASS, 'pr-16')}
+            />
+            <ShowToggle
+              label={t('auth.form.showSecret')}
+              pressed={showSecret}
+              actionText={t('auth.form.showSecretAction')}
+              onToggle={() => setShowSecret((value) => !value)}
+            />
+          </div>
+          {isSignup ? (
+            <p id={secretRuleId} className="text-text-secondary text-sm leading-6">
+              {t('auth.form.secretRule')}
+            </p>
+          ) : null}
         </div>
         {isSignup ? (
-          <div className="grid grid-cols-1 gap-2">
+          <div className="grid min-w-0 grid-cols-1 gap-2">
             <label htmlFor="signup-secret-confirmation" className="text-sm font-semibold">
               {t('auth.form.secretConfirmation')}
             </label>
-            <input
-              id="signup-secret-confirmation"
-              name="secretConfirmation"
-              type="password"
-              data-auth-field="secretConfirmation"
-              value={secretConfirmation}
-              onChange={(event) => setSecretConfirmation(event.target.value)}
-              autoComplete="new-password"
-              required
-              aria-invalid={errorField === 'secretConfirmation' ? true : undefined}
-              aria-describedby={errorField === 'secretConfirmation' ? errorId : undefined}
-              className="border-input bg-surface text-text-primary focus-visible:outline-accent-primary min-h-11 w-full min-w-0 rounded-md border px-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
-            />
+            <div className="relative min-w-0">
+              <input
+                id="signup-secret-confirmation"
+                name="secretConfirmation"
+                type={showSecretConfirmation ? 'text' : 'password'}
+                data-auth-field="secretConfirmation"
+                value={secretConfirmation}
+                onChange={(event) => setSecretConfirmation(event.target.value)}
+                autoComplete="new-password"
+                required
+                aria-invalid={errorField === 'secretConfirmation' ? true : undefined}
+                aria-describedby={errorField === 'secretConfirmation' ? errorId : undefined}
+                className={cn(INPUT_CLASS, 'pr-16')}
+              />
+              <ShowToggle
+                label={t('auth.form.showSecretConfirmation')}
+                pressed={showSecretConfirmation}
+                actionText={t('auth.form.showSecretAction')}
+                onToggle={() => setShowSecretConfirmation((value) => !value)}
+              />
+            </div>
           </div>
         ) : null}
 
@@ -315,5 +358,30 @@ export function AuthFormPage({ mode }: { mode: AuthFormMode }) {
         </Link>
       </p>
     </section>
+  );
+}
+
+// Show/hide toggle for a password field. aria-label stays constant and aria-pressed carries the state.
+function ShowToggle({
+  label,
+  pressed,
+  actionText,
+  onToggle,
+}: {
+  label: string;
+  pressed: boolean;
+  actionText: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onToggle}
+      className="text-accent-primary-deep focus-visible:outline-accent-primary absolute inset-y-0 right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      {actionText}
+    </button>
   );
 }
