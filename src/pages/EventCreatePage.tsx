@@ -52,7 +52,8 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
   const eventCreateActivation = useOptionalEventCreateActivation();
   const customerStore = useCustomerStore();
   const eventStore = useEventStore();
-  const { draft, updateDraft, clearDraft } = useEventCreateDraft();
+  // 저장 시도(Idempotency-Key)는 초안과 같은 수명: 재마운트 복원 시 같은 키, 초안 폐기 시 새 키.
+  const { draft, updateDraft, clearDraft, saveAttempt } = useEventCreateDraft();
   const customerOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const navigationState = readAdaptiveNavigationState(location.state);
   const selectedDateKey =
@@ -140,13 +141,16 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
 
       let createdEvent;
       try {
-        createdEvent = await eventStore.createEvent({
-          status: 'PLANNED',
+        const input = {
+          status: 'PLANNED' as const,
           customerId: selectedCustomer.id,
           scheduledAt: values.scheduledAt,
           ...(values.descriptor ? { descriptor: values.descriptor } : {}),
           ...(values.note ? { note: values.note } : {}),
-        });
+        };
+        createdEvent = await saveAttempt.run(input, (idempotencyKey) =>
+          eventStore.createEvent(input, { idempotencyKey }),
+        );
       } catch (error) {
         if (mountedRef.current) eventCreateActivation?.clearCreateReturnProvenance();
         throw error;
@@ -185,7 +189,15 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
         } satisfies AdaptiveNavigationState,
       });
     },
-    [adaptiveHost, clearDraft, eventCreateActivation, eventStore, navigate, selectedCustomer],
+    [
+      adaptiveHost,
+      clearDraft,
+      eventCreateActivation,
+      eventStore,
+      navigate,
+      saveAttempt,
+      selectedCustomer,
+    ],
   );
 
   return (

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createSaveAttempt } from '@/integrations/carelog/idempotency';
 import { createCarelogCustomerPort } from '@/integrations/carelog/customerPort';
+import { CarelogHttpError, CarelogNetworkError } from '@/integrations/carelog/errors';
 import { createCarelogHttpClient } from '@/integrations/carelog/httpClient';
 
 describe('Carelog Customer port', () => {
@@ -48,10 +50,11 @@ describe('Carelog Customer port', () => {
 
     expect(created.id).toBe('6ba7b810-9dad-11d1-80b4-00c04fd430c8');
     expect(edited).toEqual({ id: created.id, displayName: '새 고객' });
-    expect(client.post).toHaveBeenCalledWith('/api/v1/users/customers', {
-      displayName: '새 고객',
-      customerMemo: null,
-    });
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/v1/users/customers',
+      { displayName: '새 고객', customerMemo: null },
+      { headers: { 'Idempotency-Key': expect.any(String) } },
+    );
     expect(client.patch).toHaveBeenCalledWith(
       '/api/v1/users/customers/6ba7b810-9dad-11d1-80b4-00c04fd430c8',
       {
@@ -127,5 +130,117 @@ describe('Carelog Customer port', () => {
       `https://carelog.example.test/api/v1/users/customers/${customerId}`,
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+});
+
+describe('Carelog Customer create Idempotency-Key (RPL-255)', () => {
+  const created = {
+    publicId: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+    displayName: '새 고객',
+    customerMemo: null,
+  };
+  const keyOf = (call: unknown[]) =>
+    (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+
+  it('reuses the key when the same body is resubmitted after 5xx or a network failure', async () => {
+    const client = {
+      get: vi.fn(),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogHttpError(503, {}))
+        .mockRejectedValueOnce(new CarelogNetworkError('network'))
+        .mockResolvedValueOnce(created),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
+
+    await expect(submit({ displayName: '새 고객' })).rejects.toThrow();
+    await expect(submit({ displayName: '새 고객' })).rejects.toThrow();
+    await submit({ displayName: '새 고객' });
+
+    const keys = client.post.mock.calls.map(keyOf);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+  });
+
+  it('uses a new key when the body changes after a failure', async () => {
+    const client = {
+      get: vi.fn(),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogHttpError(500, {}))
+        .mockResolvedValueOnce(created),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
+
+    await expect(submit({ displayName: '새 고객' })).rejects.toThrow();
+    await submit({ displayName: '다른 고객' });
+
+    expect(keyOf(client.post.mock.calls[1])).not.toBe(keyOf(client.post.mock.calls[0]));
+  });
+
+  it('uses a new key for the next submission after success', async () => {
+    const client = {
+      get: vi.fn(),
+      post: vi.fn().mockResolvedValue(created),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
+
+    await submit({ displayName: '새 고객' });
+    await submit({ displayName: '새 고객' });
+
+    expect(keyOf(client.post.mock.calls[1])).not.toBe(keyOf(client.post.mock.calls[0]));
+  });
+
+  it.each([400, 409])('uses a new key for the same body after HTTP %i', async (status) => {
+    const client = {
+      get: vi.fn(),
+      post: vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogHttpError(status, {}))
+        .mockResolvedValueOnce(created),
+      patch: vi.fn(),
+    };
+    const port = createCarelogCustomerPort(client);
+    // 키 소유자 = 폼의 저장 시도. 테스트는 폼 하나(시도 하나)를 흉내 낸다.
+    const attempt = createSaveAttempt();
+    const submit = (input: Parameters<typeof port.create>[0]) =>
+      attempt.run(input, (idempotencyKey) => port.create(input, { idempotencyKey }));
+
+    await expect(submit({ displayName: '새 고객' })).rejects.toThrow();
+    await submit({ displayName: '새 고객' });
+
+    expect(keyOf(client.post.mock.calls[1])).not.toBe(keyOf(client.post.mock.calls[0]));
+  });
+
+  it('sends the Idempotency-Key header on the real HTTP client path', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: 201, message: 'created', data: created }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const client = createCarelogHttpClient({ baseUrl: 'https://carelog.test', fetchImpl });
+    const port = createCarelogCustomerPort(client);
+
+    await port.create({ displayName: '새 고객' });
+
+    const init = fetchImpl.mock.calls[0][1] as { headers: Record<string, string> };
+    expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

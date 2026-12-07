@@ -7,13 +7,20 @@ import {
   toCustomerEditBody,
 } from '@/integrations/carelog/mappers';
 import type { CarelogHttpClient } from '@/integrations/carelog/httpClient';
+import {
+  postWithIdempotencyKey,
+  type IdempotentCreateOptions,
+} from '@/integrations/carelog/idempotency';
 
 const CUSTOMERS_PATH = '/api/v1/users/customers';
 
 export interface CustomerPort {
   list: () => Promise<readonly CustomerRecord[]>;
   get: (customerId: string) => Promise<CustomerRecord>;
-  create: (input: CustomerCreateInput) => Promise<CustomerRecord>;
+  create: (
+    input: CustomerCreateInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerRecord>;
   edit: (
     customerId: string,
     current: CustomerRecord,
@@ -35,9 +42,14 @@ export function createCarelogCustomerPort(client: CarelogHttpClient): CustomerPo
       return mapCustomerResponse(await client.get<unknown>(customerPath(customerId)));
     },
 
-    async create(input) {
+    async create(input, options) {
       return mapCustomerResponse(
-        await client.post<unknown>(CUSTOMERS_PATH, toCustomerCreateBody(input)),
+        await postWithIdempotencyKey<unknown>(
+          client,
+          CUSTOMERS_PATH,
+          toCustomerCreateBody(input),
+          options,
+        ),
       );
     },
 

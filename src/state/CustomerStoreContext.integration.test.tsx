@@ -44,7 +44,7 @@ describe('CustomerStore production async boundary', () => {
     await waitFor(() => expect(screen.getByTestId('customer-name')).toHaveTextContent('서버 목록'));
     fireEvent.click(screen.getByRole('button', { name: 'create' }));
     await waitFor(() => expect(screen.getByTestId('customer-name')).toHaveTextContent('서버 목록'));
-    expect(port.create).toHaveBeenCalledWith({ displayName: '서버 고객' });
+    expect(port.create).toHaveBeenCalledWith({ displayName: '서버 고객' }, undefined);
   });
 
   it('preserves the existing product state on a server mutation failure', async () => {

@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import type { CustomerEvent, CustomerEventEdit } from '@/domain/customerEvent';
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import { classifyCarelogError } from '@/integrations/carelog/errorMapping';
 import { createInMemoryCustomerEventPort } from '@/integrations/carelog/inMemoryPorts';
 import {
@@ -70,7 +71,10 @@ export interface EventStoreValue {
   loadSchedule: (range: CarelogTimeRange) => Promise<void>;
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
   loadEvent: (eventId: string) => Promise<CustomerEvent>;
-  createEvent: (input: EventCreationInput) => Promise<CustomerEvent>;
+  createEvent: (
+    input: EventCreationInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerEvent>;
   editEvent: (eventId: string, changes: CustomerEventEdit) => Promise<CustomerEvent>;
   cancelEvent: (eventId: string) => Promise<CustomerEvent>;
   occurEvent: (eventId: string, occurredAt?: string) => Promise<CustomerEvent>;
@@ -367,8 +371,8 @@ export function EventStoreProvider({
   );
 
   const createEvent = useCallback(
-    async (input: EventCreationInput) => {
-      const created = await runMutation(() => port.create(input));
+    async (input: EventCreationInput, options?: IdempotentCreateOptions) => {
+      const created = await runMutation(() => port.create(input, options));
       savedNoticeSeqRef.current += 1;
       const seq = savedNoticeSeqRef.current;
       setSavedNotice({

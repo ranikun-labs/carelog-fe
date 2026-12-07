@@ -37,6 +37,8 @@ import type { EventFormDraft } from '@/state/EventCreateDraftContext';
 import { useOptionalEventCreateActivation } from '@/state/EventCreateActivationContext';
 import { useOptionalEventStore } from '@/state/EventStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
+import { useSaveAttempt } from '@/hooks/useSaveAttempt';
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import type { EventCreationInput } from '@/state/eventStore';
 
 export interface CustomerDetailPageProps {
@@ -45,7 +47,10 @@ export interface CustomerDetailPageProps {
   now?: Date;
   /** Explicit customer-level memo evidence; legacy context is intentionally not a fallback. */
   memo?: string;
-  onCreateEvent?: (input: EventCreationInput) => CustomerEvent | undefined | Promise<CustomerEvent>;
+  onCreateEvent?: (
+    input: EventCreationInput,
+    options?: IdempotentCreateOptions,
+  ) => CustomerEvent | undefined | Promise<CustomerEvent>;
 }
 
 export function CustomerDetailPage({
@@ -75,6 +80,9 @@ export function CustomerDetailPage({
   const draftStore = useOptionalCustomerFormDraft();
   const inlineEventDraft = draftStore?.getInlineEventDraft(customerId);
   // 인라인 생성이 이 방문에서 성공했으면(재마운트 포함) 폼을 다시 열지 않는다. 같은 입력의 재제출을 막는다.
+  // 인라인 일정 폼의 저장 시도가 Idempotency-Key를 소유한다(다른 화면과 키 비공유).
+  // 초안 저장소가 있으면 초안과 같은 수명(회전·재마운트 복원 시 같은 키), 없으면 이 화면 인스턴스 수명.
+  const fallbackSaveAttempt = useSaveAttempt();
   const saveSession = useOptionalSaveSession();
   const inlineSaveKey = `inline-event:${customerId}`;
   const inlineCompleted = saveSession?.saveRecordFor(inlineSaveKey)?.status === 'completed';
@@ -241,7 +249,13 @@ export function CustomerDetailPage({
       onClick={() => {
         saveSession?.clearRecord(inlineSaveKey);
         eventCreateActivation?.beginCreateSession();
-        setCreateSession((session) => session + 1);
+        // 이미 열린 폼(응답 유실 뒤 입력이 남은 상태 포함)은 저장 시도·입력·폼 key를 모두 유지한다(#73).
+        // 닫혀 있거나 닫히는 중(isCreating=false)이면 초안 폐기로 보고 새 빈 폼(#77 createSession)과 새 시도를 시작한다.
+        if (!isCreating) {
+          draftStore?.resetInlineSaveAttempt(currentCustomer.id);
+          fallbackSaveAttempt.reset();
+          setCreateSession((session) => session + 1);
+        }
         setCreatingCustomerId(currentCustomer.id);
       }}
     >
@@ -272,7 +286,11 @@ export function CustomerDetailPage({
 
     let createdEvent: CustomerEvent | undefined;
     try {
-      createdEvent = await createEvent(input);
+      const saveAttempt =
+        draftStore?.getInlineSaveAttempt(currentCustomer.id) ?? fallbackSaveAttempt;
+      createdEvent = await saveAttempt.run(input, async (idempotencyKey) =>
+        createEvent(input, { idempotencyKey }),
+      );
     } catch (error) {
       if (mountedRef.current && currentViewRef.current.generation === viewGeneration) {
         eventCreateActivation?.clearCreateReturnProvenance();

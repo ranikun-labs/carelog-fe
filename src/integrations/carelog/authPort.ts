@@ -20,6 +20,7 @@ import {
   type CarelogHttpClient,
   type CarelogSessionProvider,
 } from '@/integrations/carelog/httpClient';
+import { createIdempotencyKey } from '@/integrations/carelog/idempotency';
 
 const LOGIN_PATH = '/api/v1/auth/login';
 const LOGOUT_PATH = '/api/v1/auth/logout';
@@ -493,17 +494,6 @@ function registrationFailureFor(error: unknown): AuthFailure {
       return { kind: AUTH_ERROR_KIND.UNKNOWN, reason: 'invalid-registration' };
   }
   return failureFor(error);
-}
-
-function createIdempotencyKey(): string {
-  const cryptoApi = globalThis.crypto;
-  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
-  // randomUUID needs a secure context; fall back to random bytes in plain-HTTP dev.
-  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function readTokenPair(payload: unknown): CarelogTokenPair {

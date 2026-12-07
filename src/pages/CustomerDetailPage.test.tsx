@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CarelogNetworkError } from '@/integrations/carelog/errors';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { CUSTOMER_FIXTURE_RECORDS, landlordTenantScenario } from '@/fixtures/scenarios';
@@ -192,5 +193,97 @@ describe('CustomerDetailPage', () => {
     await waitFor(() => expect(document.querySelector('[data-event-form]')).not.toBeNull());
     expect(screen.getByLabelText('제목')).toHaveValue('');
     expect(createEvent).not.toHaveBeenCalled();
+  });
+
+  // RPL-255 4회차 MAJOR: 응답 유실(미확정) 뒤 같은 초안의 재저장은 같은 Idempotency-Key여야 중복 생성이 없다.
+  describe('inline event Idempotency-Key ownership', () => {
+    const keyOf = (fn: ReturnType<typeof vi.fn>, index: number) =>
+      (fn.mock.calls[index][1] as { idempotencyKey?: string } | undefined)?.idempotencyKey;
+    const tree = (pageKey: string, createEvent: ReturnType<typeof vi.fn>) => (
+      <MemoryRouter initialEntries={[`/app/customers/${landlordTenantScenario.customer.id}`]}>
+        <I18nProvider locale="ko">
+          <CustomerStoreProvider initialCustomers={CUSTOMER_FIXTURE_RECORDS}>
+            <CustomerFormDraftProvider>
+              <Routes>
+                <Route
+                  path="/app/customers/:customerId"
+                  element={
+                    <CustomerDetailPage
+                      key={pageKey}
+                      now={TEST_NOW}
+                      events={SCHEDULE_FIXTURE.events}
+                      onCreateEvent={createEvent as CustomerDetailPageProps['onCreateEvent']}
+                    />
+                  }
+                />
+              </Routes>
+            </CustomerFormDraftProvider>
+          </CustomerStoreProvider>
+        </I18nProvider>
+      </MemoryRouter>
+    );
+    const fillAndSave = async (createEvent: ReturnType<typeof vi.fn>, calls: number) => {
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-submit]')!);
+      await waitFor(() => expect(createEvent).toHaveBeenCalledTimes(calls));
+      await waitFor(() =>
+        expect(document.querySelector('[data-event-form-submit]')).not.toBeDisabled(),
+      );
+    };
+
+    it('keeps the key when "일정 추가" is clicked again on the open form after a lost response', async () => {
+      const createEvent = vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogNetworkError('lost'))
+        .mockRejectedValueOnce(new CarelogNetworkError('lost'));
+      render(tree('a', createEvent));
+      fireEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+      fireEvent.click(screen.getByRole('radio', { name: '지금 기록' }));
+      fireEvent.change(screen.getByLabelText('제목'), { target: { value: '중복 금지' } });
+      await fillAndSave(createEvent, 1);
+
+      // 열린 폼 위의 상단 "일정 추가" 트리거(제출 버튼과 같은 이름이라 data 속성으로 고른다).
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-add-event]')!);
+      expect(screen.getByLabelText('제목')).toHaveValue('중복 금지');
+      await fillAndSave(createEvent, 2);
+
+      expect(keyOf(createEvent, 0)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(keyOf(createEvent, 1)).toBe(keyOf(createEvent, 0));
+    });
+
+    it('keeps the key when the same draft is restored after a remount (rotation)', async () => {
+      const createEvent = vi
+        .fn()
+        .mockRejectedValueOnce(new CarelogNetworkError('lost'))
+        .mockRejectedValueOnce(new CarelogNetworkError('lost'));
+      const { rerender } = render(tree('portrait', createEvent));
+      fireEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+      fireEvent.click(screen.getByRole('radio', { name: '지금 기록' }));
+      fireEvent.change(screen.getByLabelText('제목'), { target: { value: '회전 후 재저장' } });
+      await fillAndSave(createEvent, 1);
+
+      rerender(tree('landscape', createEvent));
+      expect(screen.getByLabelText('제목')).toHaveValue('회전 후 재저장');
+      await fillAndSave(createEvent, 2);
+
+      expect(keyOf(createEvent, 1)).toBe(keyOf(createEvent, 0));
+    });
+
+    it('uses a new key after the draft is discarded and a new form is started', async () => {
+      const createEvent = vi.fn().mockRejectedValue(new CarelogNetworkError('lost'));
+      render(tree('a', createEvent));
+      fireEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+      fireEvent.click(screen.getByRole('radio', { name: '지금 기록' }));
+      fireEvent.change(screen.getByLabelText('제목'), { target: { value: '같은 제목' } });
+      await fillAndSave(createEvent, 1);
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-cancel]')!);
+
+      // 닫힘 애니메이션 중에는 제출 버튼도 같은 이름이라 상단 트리거를 data 속성으로 고른다.
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-add-event]')!);
+      fireEvent.click(screen.getByRole('radio', { name: '지금 기록' }));
+      fireEvent.change(screen.getByLabelText('제목'), { target: { value: '같은 제목' } });
+      await fillAndSave(createEvent, 2);
+
+      expect(keyOf(createEvent, 1)).not.toBe(keyOf(createEvent, 0));
+    });
   });
 });

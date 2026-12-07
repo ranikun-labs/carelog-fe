@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createSaveAttempt, type SaveAttempt } from '@/integrations/carelog/idempotency';
 import { useInRouterContext, useLocation } from 'react-router';
 
 import { APP_ROUTE_PATHS } from '@/constants/routes';
@@ -30,6 +31,8 @@ interface EventCreateDraftContextValue {
   draft: EventCreateDraft;
   updateDraft: (changes: Partial<EventCreateDraft>) => void;
   clearDraft: () => void;
+  /** 생성 초안의 저장 시도(Idempotency-Key). 초안과 같은 수명: 재마운트로 복원돼도 같은 키, clearDraft(경로 이탈 포함) 시 폐기. */
+  saveAttempt: SaveAttempt;
   failedEditDrafts: WeakMap<object, EventFormDraft>;
 }
 
@@ -63,6 +66,7 @@ export function EventCreateDraftProvider({ children }: { children: ReactNode }) 
   // its recovery draft can be collected without retaining old visits or events.
   const [failedEditDrafts] = useState(() => new WeakMap<object, EventFormDraft>());
   const inRouter = useInRouterContext();
+  const [saveAttempt] = useState(createSaveAttempt);
 
   const updateDraft = useCallback((changes: Partial<EventCreateDraft>) => {
     setDraft((current) => {
@@ -80,12 +84,13 @@ export function EventCreateDraftProvider({ children }: { children: ReactNode }) 
   }, []);
 
   const clearDraft = useCallback(() => {
+    saveAttempt.reset();
     setDraft((current) => (current === EMPTY_DRAFT ? current : EMPTY_DRAFT));
-  }, []);
+  }, [saveAttempt]);
 
   const value = useMemo<EventCreateDraftContextValue>(
-    () => ({ draft, updateDraft, clearDraft, failedEditDrafts }),
-    [clearDraft, draft, failedEditDrafts, updateDraft],
+    () => ({ draft, updateDraft, clearDraft, saveAttempt, failedEditDrafts }),
+    [clearDraft, draft, failedEditDrafts, saveAttempt, updateDraft],
   );
 
   return (
