@@ -1,5 +1,4 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
-import { useSaveAttempt } from '@/hooks/useSaveAttempt';
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -53,7 +52,8 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
   const eventCreateActivation = useOptionalEventCreateActivation();
   const customerStore = useCustomerStore();
   const eventStore = useEventStore();
-  const { draft, updateDraft, clearDraft } = useEventCreateDraft();
+  // 저장 시도(Idempotency-Key)는 초안과 같은 수명: 재마운트 복원 시 같은 키, 초안 폐기 시 새 키.
+  const { draft, updateDraft, clearDraft, saveAttempt } = useEventCreateDraft();
   const customerOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const navigationState = readAdaptiveNavigationState(location.state);
   const selectedDateKey =
@@ -131,9 +131,6 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
     setSaveActive('event-create', true);
     return () => setSaveActive('event-create', false);
   }, [setSaveActive]);
-
-  // 이 폼의 저장 시도가 Idempotency-Key를 소유한다(미확정 실패 뒤 같은 본문 재제출만 같은 키).
-  const saveAttempt = useSaveAttempt();
 
   const handleCreate = useCallback(
     async (values: EventFormSubmitValues, options: EventFormSubmitOptions) => {

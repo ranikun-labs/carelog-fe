@@ -13,6 +13,7 @@ import { AdaptiveSurface } from '@/components/layout/adaptiveHostContext';
 import { buildAppCustomerDetailPath, buildAppCustomersPath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
+import { useOptionalCustomerFormDraft } from '@/state/CustomerFormDraftContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 
 export function CustomerCreatePage() {
@@ -38,9 +39,12 @@ export function CustomerCreatePage() {
   }, [setActive]);
 
   // 이 폼의 저장 시도가 Idempotency-Key를 소유한다(미확정 실패 뒤 같은 본문 재제출만 같은 키).
-  const saveAttempt = useSaveAttempt();
+  // 초안 저장소가 있으면 초안과 같은 수명(재마운트 복원 시 같은 키, 초안 폐기 시 새 키), 없으면 화면 인스턴스 수명.
+  const fallbackSaveAttempt = useSaveAttempt();
+  const draftStore = useOptionalCustomerFormDraft();
 
   async function handleSubmit(values: CustomerFormValues, options: CustomerFormSubmitOptions) {
+    const saveAttempt = draftStore?.getFormSaveAttempt('create') ?? fallbackSaveAttempt;
     const customer = await saveAttempt.run(values, (idempotencyKey) =>
       customerStore.createCustomer(values, { idempotencyKey }),
     );

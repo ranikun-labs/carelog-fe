@@ -18,6 +18,8 @@ interface CustomerFormDraftContextValue {
   getDraft: (key: CustomerFormDraftKey) => CustomerFormDraft | undefined;
   setDraft: (key: CustomerFormDraftKey, draft: CustomerFormDraft) => void;
   clearDraft: (key: CustomerFormDraftKey) => void;
+  /** 고객 폼 초안의 저장 시도(Idempotency-Key). 초안과 같은 수명: 재마운트로 복원돼도 같은 키, clearDraft 시 함께 폐기. */
+  getFormSaveAttempt: (key: CustomerFormDraftKey) => SaveAttempt;
   getInlineEventDraft: (customerId: string) => InlineEventDraft | undefined;
   setInlineEventDraft: (customerId: string, draft: InlineEventDraft) => void;
   clearInlineEventDraft: (customerId: string) => void;
@@ -41,14 +43,33 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
     setDrafts((current) => ({ ...current, [key]: draft }));
   }, []);
 
-  const clearDraft = useCallback((key: CustomerFormDraftKey) => {
-    setDrafts((current) => {
-      if (!current[key]) return current;
-      const nextDrafts = { ...current };
-      delete nextDrafts[key];
-      return nextDrafts;
-    });
-  }, []);
+  // 메모리 전용. 렌더와 무관한 값이라 state 갱신 없이 같은 Map을 쓴다.
+  const [formSaveAttempts] = useState(() => new Map<CustomerFormDraftKey, SaveAttempt>());
+
+  const getFormSaveAttempt = useCallback(
+    (key: CustomerFormDraftKey) => {
+      let attempt = formSaveAttempts.get(key);
+      if (attempt === undefined) {
+        attempt = createSaveAttempt();
+        formSaveAttempts.set(key, attempt);
+      }
+      return attempt;
+    },
+    [formSaveAttempts],
+  );
+
+  const clearDraft = useCallback(
+    (key: CustomerFormDraftKey) => {
+      formSaveAttempts.delete(key);
+      setDrafts((current) => {
+        if (!current[key]) return current;
+        const nextDrafts = { ...current };
+        delete nextDrafts[key];
+        return nextDrafts;
+      });
+    },
+    [formSaveAttempts],
+  );
 
   const [eventDrafts, setEventDrafts] = useState<Record<string, InlineEventDraft>>({});
 
@@ -119,6 +140,7 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
       getDraft,
       setDraft,
       clearDraft,
+      getFormSaveAttempt,
       getInlineEventDraft,
       setInlineEventDraft,
       clearInlineEventDraft,
@@ -132,6 +154,7 @@ export function CustomerFormDraftProvider({ children }: { children: ReactNode })
       clearInlineEventDraft,
       getAssistantQuestionDraft,
       getDraft,
+      getFormSaveAttempt,
       getInlineEventDraft,
       getInlineSaveAttempt,
       resetInlineSaveAttempt,
