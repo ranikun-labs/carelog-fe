@@ -29,6 +29,7 @@ export type CarelogMessageKey =
   | 'carelog.protocol'
   | 'carelog.loadNetwork'
   | 'carelog.loadProtocol'
+  | 'carelog.loadServer'
   | 'carelog.cancelUnconfirmed'
   | 'carelog.configuration'
   | 'carelog.unknown';
@@ -92,21 +93,32 @@ export function getCarelogMessageKey(error: unknown): CarelogMessageKey {
   }
 }
 
-/** 조회 실패용. 저장 결과와 무관하므로 "불러오지 못했어요" 문구를 쓴다. 나머지 코드는 저장용과 같다. */
+/**
+ * 조회 실패용. 저장 결과와 무관하므로 "불러오지 못했어요" 문구를 쓴다.
+ * 5xx는 저장용 `carelog.server`("저장 결과를 확인하지 못했어요")를 쓰면 안 된다. 조회에는 저장이 없으므로 별도 키를 쓴다.
+ * 나머지 코드는 저장용과 같다.
+ */
 export function getCarelogLoadMessageKey(error: unknown): CarelogMessageKey {
   switch (classifyCarelogError(error)) {
     case 'NETWORK':
       return 'carelog.loadNetwork';
     case 'PROTOCOL':
       return 'carelog.loadProtocol';
+    case 'SERVER':
+      return 'carelog.loadServer';
     default:
       return getCarelogMessageKey(error);
   }
 }
 
-/** 일정 취소 실패용. 취소는 입력이 없는 상태 변경이라, 네트워크·응답 오류는 저장 문구 대신 상태 확인 문구를 쓴다. */
+/**
+ * 일정 취소 실패용. 취소는 입력이 없는 상태 변경이라, 결과가 확정되지 않은 오류(네트워크·응답 오류·5xx)는
+ * 저장 문구 대신 상태 확인 문구를 쓴다. 취소 경로에는 Idempotency-Key가 없어 "다시 저장" 안내를 붙이지 않는다.
+ */
 export function getCarelogCancelMessageKey(error: unknown): CarelogMessageKey {
   const code = classifyCarelogError(error);
-  if (code === 'NETWORK' || code === 'PROTOCOL') return 'carelog.cancelUnconfirmed';
+  if (code === 'NETWORK' || code === 'PROTOCOL' || code === 'SERVER') {
+    return 'carelog.cancelUnconfirmed';
+  }
   return getCarelogMessageKey(error);
 }
