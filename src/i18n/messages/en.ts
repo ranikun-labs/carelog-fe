@@ -203,9 +203,9 @@ export const en: Messages = {
     conflict: 'The event changed on the server. Refresh and reconcile the latest state.',
     server: 'The service is unavailable for a moment. Your data is preserved.',
     network:
-      'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
+      'We could not confirm whether the save went through. Your input is still here. Saving the same content again will not save it twice.',
     protocol:
-      'We could not confirm whether the save went through. Your input is still here. If you save again, the same content may be saved twice.',
+      'We could not confirm whether the save went through. Your input is still here. Saving the same content again will not save it twice.',
     cancelUnconfirmed:
       'We could not confirm whether the event was cancelled. Reload the event status to check.',
     loadNetwork:
