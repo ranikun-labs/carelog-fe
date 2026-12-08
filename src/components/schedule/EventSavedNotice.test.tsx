@@ -15,7 +15,7 @@ type HarnessProps = {
   customerId?: string;
   /** 알림 영역의 고객 범위(고객 상세). 생략하면 일정 화면처럼 전체. */
   noticeCustomerId?: string;
-  /** 처음부터 알림 영역을 붙일지 */
+  /** 처음부터 알림 영역을 붙여 둘지 */
   noticeMounted?: boolean;
 };
 
