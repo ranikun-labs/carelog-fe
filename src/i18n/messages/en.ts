@@ -201,7 +201,9 @@ export const en: Messages = {
     forbidden: 'This action is not available. Your current data is preserved.',
     notFound: 'That customer or event is no longer available.',
     conflict: 'The event changed on the server. Refresh and reconcile the latest state.',
-    server: 'The service is unavailable for a moment. Your data is preserved.',
+    server:
+      'The server returned an error, so we could not confirm whether the save went through. Your input is still here. Check the latest state before saving again.',
+    loadServer: 'The service is unavailable for a moment. Your data is preserved.',
     network:
       'We could not confirm whether the save went through. Your input is still here. Saving the same content again will not save it twice.',
     protocol:
