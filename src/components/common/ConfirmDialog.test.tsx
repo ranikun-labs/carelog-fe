@@ -185,11 +185,38 @@ describe('ConfirmDialog motion and behavior', () => {
     });
     // 취소 직후(닫힘 200ms 안) 확인 버튼을 눌러도 확정되지 않는다.
     expect(getDialog()).toHaveAttribute('data-motion-state', 'exit');
-    expect(screen.getByRole('button', { name: '나가기' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '나가기' })).toHaveAttribute('aria-disabled', 'true');
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: '나가기' }));
     });
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(getDialog()).toHaveAttribute('inert');
+  });
+
+  it('keeps focus inside the dialog while exiting (not on body)', () => {
+    render(<Harness initialOpen />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    });
+    const active = document.activeElement;
+    expect(active).not.toBe(document.body);
+    expect(getDialog()).toContainElement(active as HTMLElement);
+    expect(active).toBe(screen.getByRole('button', { name: '계속 작성' }));
+  });
+
+  it('does not run cancel twice when the cancel button is clicked again while exiting', () => {
+    const onCancel = vi.fn();
+    render(<Harness initialOpen onCancel={onCancel} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(MOTION_EXIT_MS);
+    });
+    expect(screen.getByLabelText('메모')).toHaveFocus();
   });
 });
