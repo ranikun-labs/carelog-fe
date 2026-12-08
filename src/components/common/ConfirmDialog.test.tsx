@@ -203,6 +203,26 @@ describe('ConfirmDialog motion and behavior', () => {
     expect(active).toBe(screen.getByRole('button', { name: '계속 작성' }));
   });
 
+  it('keeps both buttons focusable while closing: no disabled attribute, aria-disabled set, dialog not inert', () => {
+    // disabled를 쓰면 포커스가 body로 빠진다(ConfirmDialog.tsx). 닫는 중에도 두 버튼은 disabled가 없고 aria-disabled로만 표시한다.
+    render(<Harness initialOpen />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '계속 작성' }));
+    });
+    expect(getDialog()).toHaveAttribute('data-motion-state', 'exit');
+
+    const cancelButton = screen.getByRole('button', { name: '계속 작성' });
+    const confirmButton = screen.getByRole('button', { name: '나가기' });
+    expect(cancelButton).not.toBeDisabled();
+    expect(cancelButton).not.toHaveAttribute('disabled');
+    expect(cancelButton).toHaveAttribute('aria-disabled', 'true');
+    expect(confirmButton).not.toBeDisabled();
+    expect(confirmButton).not.toHaveAttribute('disabled');
+    expect(confirmButton).toHaveAttribute('aria-disabled', 'true');
+    expect(getDialog()).not.toHaveAttribute('inert');
+    expect(getDialog()?.closest('[inert]')).toBeNull();
+  });
+
   it('does not run cancel twice when the cancel button is clicked again while exiting', () => {
     const onCancel = vi.fn();
     render(<Harness initialOpen onCancel={onCancel} />);
