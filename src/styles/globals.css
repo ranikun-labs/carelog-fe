@@ -492,6 +492,24 @@ dialog[data-motion][data-motion-state='exit']::backdrop {
   animation: motion-fade-out var(--motion-exit-duration) ease-in both;
 }
 
+/* 감소 모드(data-motion='fade', JS가 prefers-reduced-motion일 때 지정): 투명도만, 등장·퇴장 모두 120ms 이하(motion.md §1.2).
+   위의 기본 규칙과 같은 명시도라 뒤에 둬서 이긴다. 이동(rise)은 이 분기에 없다. */
+[data-motion='fade'][data-motion-state='enter'] {
+  animation-duration: 120ms;
+}
+
+[data-motion='fade'][data-motion-state='exit'] {
+  animation-duration: 120ms;
+}
+
+dialog[data-motion='fade'][data-motion-state='enter']::backdrop {
+  animation-duration: 120ms;
+}
+
+dialog[data-motion='fade'][data-motion-state='exit']::backdrop {
+  animation-duration: 120ms;
+}
+
 @keyframes event-highlight {
   0% {
     background-color: var(--accent-primary-bg);
@@ -545,8 +563,9 @@ dialog[data-motion][data-motion-state='exit']::backdrop {
   animation: event-saved-notice-rise-out 120ms ease-in both;
 }
 
+/* 감소 모드 전용 클래스(EventSavedNotice가 reduceMotion일 때만 고른다). 등장도 120ms 이하(motion.md §1.2). */
 .event-saved-notice-fade-in {
-  animation: event-saved-notice-fade 200ms ease-out both;
+  animation: event-saved-notice-fade 120ms ease-out both;
 }
 
 .event-saved-notice-fade-out {
