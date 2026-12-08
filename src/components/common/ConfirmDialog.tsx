@@ -83,8 +83,16 @@ export function ConfirmDialog({
   if (!mounted) return null;
 
   function cancel() {
+    // 닫는 중에는 취소를 다시 실행하지 않는다(중복 클릭·Enter·Space 포함).
+    if (exiting) return;
     restoreOnCloseRef.current = true;
     onCancel();
+  }
+
+  function confirm() {
+    // 닫는 중 확정은 무시한다. 취소 뒤 "나가기"가 실행되어 입력이 지워지는 것을 막는다.
+    if (exiting) return;
+    onConfirm();
   }
 
   return (
@@ -93,8 +101,6 @@ export function ConfirmDialog({
       data-confirm-dialog
       data-motion={reduced ? 'fade' : 'rise'}
       data-motion-state={exiting ? 'exit' : 'enter'}
-      // 닫는 중에는 창 전체를 inert로 막아 "나가기"가 취소 뒤에 실행되지 않게 한다(200ms 동안 입력 손실 방지).
-      inert={exiting}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -118,7 +124,9 @@ export function ConfirmDialog({
           type="button"
           variant="neutral"
           data-confirm-dialog-cancel
-          disabled={exiting}
+          // disabled를 쓰면 포커스된 버튼이 즉시 포커스를 잃고 body로 빠진다.
+          // aria-disabled로 포커스를 유지하고, 동작은 cancel()의 exiting 가드로 막는다.
+          aria-disabled={exiting || undefined}
           onClick={cancel}
         >
           {cancelLabel}
@@ -127,8 +135,8 @@ export function ConfirmDialog({
           type="button"
           variant="danger-strong"
           data-confirm-dialog-confirm
-          disabled={exiting}
-          onClick={onConfirm}
+          aria-disabled={exiting || undefined}
+          onClick={confirm}
         >
           {confirmLabel}
         </Button>
