@@ -31,4 +31,24 @@ describe('움직임 시간 (motion.md §1.2 감소 모드 120ms 이하)', () => 
     expect(durationsMs(ruleBody('.event-saved-notice-fade-in'))).toEqual([120]);
     expect(durationsMs(ruleBody('.event-saved-notice-fade-out'))).toEqual([120]);
   });
+
+  it('화면 전환 키프레임은 transform·opacity만 쓴다', () => {
+    for (const name of ['route-enter-fade', 'route-enter-forward', 'route-enter-back']) {
+      const start = globalsCss.indexOf(`@keyframes ${name} {`);
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      const end = globalsCss.indexOf('\n}\n', start);
+      const block = globalsCss.slice(start, end);
+      const properties = [...block.matchAll(/^\s+([a-z-]+):/gm)].map((match) => match[1]);
+      for (const property of properties) {
+        expect(['opacity', 'transform'], `${name}:${property}`).toContain(property);
+      }
+    }
+  });
+
+  it('화면 전환 클래스 시간은 탭 200·앞으로 200·뒤로 120·감소 120이다', () => {
+    expect(durationsMs(ruleBody('.route-enter-tab'))).toEqual([200]);
+    expect(durationsMs(ruleBody('.route-enter-forward'))).toEqual([200]);
+    expect(durationsMs(ruleBody('.route-enter-back'))).toEqual([120]);
+    expect(durationsMs(ruleBody('.route-enter-reduced'))).toEqual([120]);
+  });
 });
