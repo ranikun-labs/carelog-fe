@@ -39,6 +39,7 @@ import {
   type SelectEventOptions,
   readAdaptiveNavigationState,
 } from '@/components/layout/adaptiveHostContext';
+import { RouteEnterMotion } from '@/components/layout/RouteEnterMotion';
 import { cn } from '@/lib/utils';
 import { useEventCreateActivation } from '@/state/EventCreateActivationContext';
 
@@ -800,7 +801,9 @@ export function AdaptiveHost() {
           aria-label="주요 화면"
           className="h-full min-h-0 min-w-0 overflow-hidden"
         >
-          {children}
+          <RouteEnterMotion key={routeInfo.kind} isTabRoot={isTabRootKind(routeInfo.kind)}>
+            {children}
+          </RouteEnterMotion>
         </section>
       </div>
     ) : (
@@ -841,7 +844,10 @@ export function AdaptiveHost() {
             aria-label="선택한 상세"
             className="min-h-0 min-w-0 overflow-hidden"
           >
-            {children}
+            {/* 넓은 화면에서는 상세 칸 안만 움직인다. 주 목록 칸(master)은 움직이지 않는다. */}
+            <RouteEnterMotion key={routeInfo.kind} isTabRoot={isTabRootKind(routeInfo.kind)}>
+              {children}
+            </RouteEnterMotion>
           </section>
         ) : null}
       </div>
@@ -866,6 +872,11 @@ export function AdaptiveHost() {
       </div>
     </AdaptiveHostProvider>
   );
+}
+
+/** 하단 탭의 루트 화면(일정·고객). 여기로 들어올 때만 탭 fade를 쓴다. */
+function isTabRootKind(kind: RouteKind): boolean {
+  return kind === 'schedule' || kind === 'customers';
 }
 
 function hasSecondaryMajorSurface(
