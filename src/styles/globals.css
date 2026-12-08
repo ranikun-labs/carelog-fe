@@ -558,6 +558,16 @@ dialog[data-motion='fade'][data-motion-state='exit']::backdrop {
   animation: route-enter-back 120ms ease-in backwards;
 }
 
+/* 첫 로드(새로고침·직접 진입): 뒤로 방향을 재생하지 않고 fade만 200ms ease-out. */
+.route-enter-initial {
+  animation: route-enter-fade 200ms ease-out backwards;
+}
+
+/* 움직이지 않는 자리(넓은 화면 주 목록 칸의 상세 이동). 애니메이션을 명시적으로 끈다. */
+.route-enter-none {
+  animation: none;
+}
+
 .route-enter-reduced {
   animation: route-enter-fade 120ms ease-out backwards;
 }
