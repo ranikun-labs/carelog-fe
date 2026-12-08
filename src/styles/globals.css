@@ -228,6 +228,9 @@
 
 /* [FOUNDATION] 반경 세트(밀도와 독립): badge 6 / control 10 / inset 12 / card 16 / sheet 24. */
 @theme {
+  /* 전역 기본 전환 시간. transition-colors 등 Tailwind 기본 transition은 이 값을 쓴다(기본 150ms → 120ms).
+     motion.md §1.1: 색·눌림 전환은 120ms 이하. 감소 모드에서도 같은 값이다. 바꿀 때는 motionDurations.test.ts도 함께 본다. */
+  --default-transition-duration: 120ms;
   --radius-badge: 6px;
   --radius-control: 10px;
   --radius-inset: 12px;

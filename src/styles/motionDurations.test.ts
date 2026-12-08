@@ -51,4 +51,10 @@ describe('움직임 시간 (motion.md §1.2 감소 모드 120ms 이하)', () => 
     expect(durationsMs(ruleBody('.route-enter-back'))).toEqual([120]);
     expect(durationsMs(ruleBody('.route-enter-reduced'))).toEqual([120]);
   });
+
+  it('전역 기본 전환 시간(transition-colors 등)은 120ms 이하다', () => {
+    const match = globalsCss.match(/--default-transition-duration:\s*(\d+)ms/);
+    expect(match, '--default-transition-duration').not.toBeNull();
+    expect(Number(match?.[1])).toBeLessThanOrEqual(120);
+  });
 });
