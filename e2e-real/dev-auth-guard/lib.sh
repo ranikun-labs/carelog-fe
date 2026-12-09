@@ -222,6 +222,7 @@ product_probe() {
 
 # 준비 확인 (상태 + 메시지 일치): RETRY 상태 동안 예산 안에서 재시도한다.
 # 상태가 OK_CODE 이고 응답 JSON message 가 OK_MSG 와 같을 때만 준비 완료(PASS).
+# OK_MSG 가 빈 문자열이면 메시지는 보지 않고 상태 코드만 확인한다 (Gateway 가 직접 401 을 내는 경로용).
 # 예산 초과는 INVALID(3). 그 밖의 응답은 FAIL(1).
 # 인자: STEP METHOD PATH "RETRY_CODES" OK_CODE OK_MSG [curl 인자...]
 # PROBE_BUDGET / PROBE_INTERVAL 은 호출 측에서 local 로 덮어쓸 수 있다 (Core 로그인/refresh 한도 보호).
@@ -237,6 +238,10 @@ probe_until() {
       sleep "$interval"
       continue
     fi
+    if [[ "$REQ_CODE" == "$ok_code" && -z "$ok_msg" ]]; then
+      record "$step" "$method" "$path" "$REQ_CODE" "PASS: 준비 확인 (시도 $n, 상태 코드만 확인)"
+      return 0
+    fi
     if [[ "$REQ_CODE" == "$ok_code" ]] && jq -e --arg m "$ok_msg" '.message == $m' "$REQ_BODY" >/dev/null 2>&1; then
       record "$step" "$method" "$path" "$REQ_CODE" "PASS: 준비 확인 (시도 $n, 메시지 일치)"
       return 0
@@ -250,6 +255,7 @@ probe_until() {
 
 # 한도 점검: 새 창을 기다린 뒤 1..N 은 기대 상태(429 아님), N+1 은 429 여야 한다.
 # 인자: STEP PATH BODY_FILE LIMIT "OK_STATUSES" [extra curl args...]
+# LIMIT_IDEMPOTENCY=1 이면 요청마다 새 Idempotency-Key 를 보낸다 (키 재사용으로 한도 검증이 왜곡되지 않게).
 limit_check() {
   local step="$1" path="$2" body="$3" limit="$4" ok="$5"
   shift 5
@@ -258,12 +264,16 @@ limit_check() {
   sleep "$WINDOW_SECONDS"
   for i in $(seq 1 "$limit"); do
     if (( i > 1 )); then sleep "$PACE_SECONDS"; fi
-    req POST "$path" "$step-$i" -H 'Content-Type: application/json' --data-binary "@$body" "$@"
+    local -a idem=()
+    if [[ "${LIMIT_IDEMPOTENCY:-0}" == 1 ]]; then idem=(-H "Idempotency-Key: $(new_uuid4)"); fi
+    req POST "$path" "$step-$i" -H 'Content-Type: application/json' --data-binary "@$body" ${idem[@]+"${idem[@]}"} "$@"
     expect "$step-$i" POST "$path" "$ok" "한도 내 요청 $i/$limit 은 기대 상태 (429 아님)"
   done
   sleep "$PACE_SECONDS"
   local over=$((limit + 1))
-  req POST "$path" "$step-$over" -H 'Content-Type: application/json' --data-binary "@$body" "$@"
+  local -a idem_over=()
+  if [[ "${LIMIT_IDEMPOTENCY:-0}" == 1 ]]; then idem_over=(-H "Idempotency-Key: $(new_uuid4)"); fi
+  req POST "$path" "$step-$over" -H 'Content-Type: application/json' --data-binary "@$body" ${idem_over[@]+"${idem_over[@]}"} "$@"
   expect "$step-$over" POST "$path" "429" "한도 초과 요청 $over/$limit 은 429"
 }
 

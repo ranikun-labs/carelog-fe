@@ -32,8 +32,9 @@ CUSTOMERS_PATH="/api/v1/users/customers"
 EVENTS_PATH="/api/v1/customer-events"
 READY_PATH="$CUSTOMERS_PATH"
 PRODUCT_READY_PATH="/api/v1/users/managers/rpl202-probe"
-# carelog-be 가 준비됐다는 증거: 하위 경로는 인증이 필요하고, 그때 carelog-be 가 내는 401 메시지
-PRODUCT_READY_MSG="인증이 필요합니다. 로그인 후 다시 시도해주세요."
+# carelog-be 준비 증거: 하위 경로는 인증이 필요해 401. Gateway(DEV :19)가 JWT 필터에서 직접 401 을 내므로
+# (업스트림 본문 없음, Worker 가 {"status":401,"message":"Unauthorized."} 로 바꿈) 메시지는 보지 않고 상태 401 만 확인한다 (RPL-490).
+PRODUCT_READY_MSG=""
 # Core 준비 증거: 유효하지 않은 refresh 토큰 -> Core 401 (INVALID_REFRESH_TOKEN)
 CORE_READY_MSG="유효하지 않은 Refresh Token입니다."
 
@@ -67,7 +68,7 @@ print_plan() {
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
   준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
   준비 확인 2단계: POST $REFRESH_PATH 무효 토큰 (쓰기 없음). Core 401 + 메시지 준비 완료, 000/500/502/503/504 재시도
-  준비 확인 3단계: GET $PRODUCT_READY_PATH (carelog-be 401 + 메시지 준비 완료, 000/502/503/504 재시도, 500 은 FAIL)
+  준비 확인 3단계: GET $PRODUCT_READY_PATH (HTTP 401 만 확인(메시지 무관) 준비 완료, 000/502/503/504 재시도, 500 은 FAIL)
   ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
@@ -121,7 +122,7 @@ phase_ratelimit() {
   local empty_body
   empty_body="$(body_file -n '{}')"
   # 가입: 빈 본문. Worker 는 업스트림 전에 세므로 7번째는 429. 1~6번은 계정을 만들지 않고 400 을 받는다(코드 확인).
-  limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400" -H "Idempotency-Key: $(new_uuid4)"
+  LIMIT_IDEMPOTENCY=1 limit_check signup-limit "$SIGNUP_PATH" "$empty_body" 6 "400"
 
   local login_body
   login_body="$(body_file --arg u "x$PREFIX" --arg p "$(new_password)" '{userId:$u,password:$p}')"
@@ -242,7 +243,7 @@ main() {
   start_run "$TARGET" "carelog-$PHASE"
   wait_ready "$READY_PATH"
   carelog_core_ready
-  # 3단계: carelog-be 준비 확인. 공개 managers 의 하위 경로는 인증이 필요해 carelog-be 401 을 낸다.
+  # 3단계: carelog-be 준비 확인. 공개 managers 의 하위 경로는 인증이 필요해 Gateway 가 401 을 낸다.
   probe_until warmup-product GET "$PRODUCT_READY_PATH" "000 502 503 504" 401 "$PRODUCT_READY_MSG"
 
   case "$PHASE" in
