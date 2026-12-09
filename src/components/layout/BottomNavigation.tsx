@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 /**
  * 폰(<768) 하단 내비. 일정·고객·계정을 한 줄 3칸으로 둬 높이를 약 57px(+safe area)로 줄인다(F1-G4).
  * 계정은 BOTTOM_TABS(주요 목적지 2개)에 넣지 않고 같은 줄의 별도 칸으로만 둔다 — 계정 진입·라우트 불변.
- * 활성 표시는 색 외 단서(아이콘 면 + 굵은 선)를 함께 쓴다(WCAG 1.4.1). 포커스는 전역 규칙.
+ * 활성 표시는 색 외 단서(primary 테두리 + 굵은 선 + 굵은 라벨)를 함께 쓴다(WCAG 1.4.1). 포커스는 전역 규칙.
  * 칸마다 높이 56·폭 ≥106(320 기준)이라 44 터치 대상을 만족한다.
  * 하단 safe-area는 이 컴포넌트가, 상·좌우는 AppShell 프레임이 맡는다.
  */
@@ -54,12 +54,12 @@ export function BottomNavigation() {
                 aria-hidden="true"
                 className={cn(
                   'rounded-badge flex h-7 w-12 items-center justify-center',
-                  active && 'bg-brand-subtle',
+                  active && 'bg-brand-subtle inset-ring-primary inset-ring-2',
                 )}
               >
                 <Icon className="size-5" strokeWidth={active ? 2.5 : 2} />
               </span>
-              <span>{label}</span>
+              <span className={active ? 'font-bold' : 'font-medium'}>{label}</span>
             </Link>
           </li>
         ))}

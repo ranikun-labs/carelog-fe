@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * 태블릿·가로(>=768) 좌측 레일. 폭 80px은 AdaptiveHost의 availableWidth(>=1100 가로 2단) 계약을
- * 결정하므로 바꾸지 않는다(1180 가로 = 레일 80 + 가용 1100). 라벨 12px, 활성 = brand-subtle + deep.
+ * 결정하므로 바꾸지 않는다(1180 가로 = 레일 80 + 가용 1100). 라벨 12px, 활성 = brand-subtle + deep + primary inset 테두리 + 굵은 라벨.
  * 포커스는 전역 :focus-visible 규칙만 쓴다(개별 outline 지정 없음).
  */
 const railLinkClass =
@@ -34,12 +34,14 @@ export function SideNavigationRail() {
                   className={cn(
                     railLinkClass,
                     active
-                      ? 'bg-brand-subtle text-brand-deep'
+                      ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
                       : 'text-text-secondary hover:bg-inset',
                   )}
                 >
                   <Icon className="size-5" aria-hidden="true" strokeWidth={active ? 2.5 : 2} />
-                  <span className="max-w-full truncate">{t(tab.labelKey)}</span>
+                  <span className={cn('max-w-full truncate', active ? 'font-bold' : 'font-medium')}>
+                    {t(tab.labelKey)}
+                  </span>
                 </Link>
               </li>
             );
@@ -51,7 +53,7 @@ export function SideNavigationRail() {
               className={cn(
                 railLinkClass,
                 accountActive
-                  ? 'bg-brand-subtle text-brand-deep'
+                  ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
                   : 'text-text-secondary hover:bg-inset',
               )}
             >
@@ -60,7 +62,11 @@ export function SideNavigationRail() {
                 aria-hidden="true"
                 strokeWidth={accountActive ? 2.5 : 2}
               />
-              <span className="max-w-full truncate">{t('auth.account.entry')}</span>
+              <span
+                className={cn('max-w-full truncate', accountActive ? 'font-bold' : 'font-medium')}
+              >
+                {t('auth.account.entry')}
+              </span>
             </Link>
           </li>
         </ul>

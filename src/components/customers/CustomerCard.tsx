@@ -14,7 +14,7 @@ interface CustomerCardProps {
 
 /**
  * 목록 한 행. 구분선은 CustomersPage의 목록(divide-y)이 맡고, 행 자체는 카드 면·테두리·그림자가 없다.
- * 선택 행은 brand-subtle 면 + 굵은 이름 + aria-current(색 외 단서), 면 위 글자는 brand-deep.
+ * 선택 행은 brand-subtle 면 + primary inset 테두리 + 굵은 이름 + aria-current(색 외 단서), 면 위 글자는 brand-deep.
  * 이름은 한글 어절 단위로 줄바꿈하되 긴 무공백 이름은 넘치지 않게 끊는다.
  */
 export function CustomerCard({ customer, isSelected = false, onSelect }: CustomerCardProps) {
@@ -24,7 +24,9 @@ export function CustomerCard({ customer, isSelected = false, onSelect }: Custome
       <Link
         className={cn(
           'rounded-control flex min-h-11 min-w-0 flex-col gap-1 px-4 py-3 transition-colors xl:flex-row xl:items-center xl:gap-4',
-          isSelected ? 'bg-brand-subtle text-brand-deep' : 'text-text-secondary hover:bg-inset',
+          isSelected
+            ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
+            : 'text-text-secondary hover:bg-inset',
         )}
         to={buildAppCustomerDetailPath(customer.id)}
         aria-current={isSelected ? 'true' : undefined}

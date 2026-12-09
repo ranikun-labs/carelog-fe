@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -31,6 +31,21 @@ describe.each([
     const current = screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current'));
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveAttribute('href', '/app/settings');
+  });
+
+  it('marks the current destination with a primary inset ring and a bold label, others stay plain (WCAG 1.4.1)', () => {
+    renderAt('/app/customers', element);
+    const links = screen.getAllByRole('link');
+    const current = links.find((l) => l.getAttribute('aria-current'))!;
+    const others = links.filter((l) => l !== current);
+    const ringHost = (l: HTMLElement) =>
+      l.matches('.inset-ring-primary') ? l : l.querySelector<HTMLElement>('.inset-ring-primary');
+    expect(ringHost(current)).toHaveClass('inset-ring-2', 'inset-ring-primary');
+    expect(within(current).getByText('고객')).toHaveClass('font-bold');
+    for (const link of others) {
+      expect(ringHost(link)).toBeNull();
+      expect(link.querySelector('.font-bold')).toBeNull();
+    }
   });
 
   it('has no 11px labels, no inline focus override, and uses the inset (not subtle) hover surface', () => {

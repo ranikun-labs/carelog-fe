@@ -103,6 +103,19 @@ describe('EventForm Field contract (F1)', () => {
     expect(screen.getByLabelText('제목')).toHaveValue('유지');
     expect(screen.getByLabelText('기록 시각')).toBeInTheDocument();
   });
+
+  it('marks the selected kind chip with a primary inset ring, not color alone (WCAG 1.4.1)', () => {
+    renderForm(vi.fn(), { fixedCreateStatus: undefined });
+    const planned = document
+      .querySelector('input[name="event-kind"][value="PLANNED"]')!
+      .closest('label')!;
+    const occurred = screen.getByLabelText('지금 기록').closest('label')!;
+    expect(planned).toHaveClass('inset-ring-2', 'inset-ring-primary');
+    expect(occurred).not.toHaveClass('inset-ring-primary');
+    fireEvent.click(screen.getByLabelText('지금 기록'));
+    expect(occurred).toHaveClass('inset-ring-2', 'inset-ring-primary');
+    expect(planned).not.toHaveClass('inset-ring-primary');
+  });
 });
 
 function setTime(value: string) {
