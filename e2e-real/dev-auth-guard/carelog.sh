@@ -166,7 +166,7 @@ phase_regression() {
   auth="$(auth_file "$CL_ACCESS")"
 
   body="$(body_file --arg n "$marker" '{displayName:$n,customerMemo:"synthetic"}')"
-  req POST "$CUSTOMERS_PATH" "customer-create" -H "@$auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  req POST "$CUSTOMERS_PATH" "customer-create" -H "@$auth" -H "Idempotency-Key: $(new_uuid4)" -H 'Content-Type: application/json' --data-binary "@$body"
   expect customer-create POST "$CUSTOMERS_PATH" "2xx" "고객 저장(생성)"
   require_json customer-create POST "$CUSTOMERS_PATH" "$REQ_BODY" "고객 생성 응답"
   cid="$(jq -r '(.data // .).publicId // empty' "$REQ_BODY")"
@@ -179,7 +179,7 @@ phase_regression() {
   get_customer owner-read-1 "$auth" "$cid" "$marker-edited"
 
   body="$(body_file --arg c "$cid" --arg t "$(utc_now)" '{customerId:$c,status:"OCCURRED",occurredAt:$t,note:"synthetic"}')"
-  req POST "$EVENTS_PATH" "event-create" -H "@$auth" -H 'Content-Type: application/json' --data-binary "@$body"
+  req POST "$EVENTS_PATH" "event-create" -H "@$auth" -H "Idempotency-Key: $(new_uuid4)" -H 'Content-Type: application/json' --data-binary "@$body"
   expect event-create POST "$EVENTS_PATH" "2xx" "이벤트 저장"
   require_json event-create POST "$EVENTS_PATH" "$REQ_BODY" "이벤트 생성 응답"
   eid="$(jq -r '(.data // .).id // empty' "$REQ_BODY")"
