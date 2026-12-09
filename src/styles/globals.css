@@ -42,7 +42,7 @@
   --text-tertiary: #5b6673;
   --text-disabled: #8b95a1;
 
-  /* [CARELOG] 브랜드 Teal (Light). brand-border는 Foundation 브랜드 테마 후보값(carelog-b). */
+  /* [CARELOG] 브랜드 Teal (Light, Owner 확정 2026-12-09). brand-border는 Foundation 브랜드 테마 후보값(carelog-b). */
   --brand-deep: #00605c;
   --brand-subtle: #d9f1ef;
   --brand-border: #9fcfcb;
@@ -159,7 +159,7 @@
   --text-tertiary: #98a2ad;
   --text-disabled: #6b7580;
 
-  /* [CARELOG] 브랜드 Teal (Dark). strong #3cb7ab / deep #8fe0d6 / subtle #0f2e2c 는 Foundation
+  /* [CARELOG] 브랜드 Teal (Dark, Owner 확정 2026-12-09). strong #3cb7ab / deep #8fe0d6 / subtle #0f2e2c 는 Foundation
    * brand.carelog-b.dark. brand-border는 Foundation에 값이 없어 제안(미확정). */
   --brand-deep: #8fe0d6;
   --brand-subtle: #0f2e2c;
@@ -194,11 +194,12 @@
   --popover-foreground: #f2f4f6;
 
   /*
-   * Teal strong(Dark) #3cb7ab 위 글자. 값 #0b1220 은 Foundation 설계안(on-strong Dark)이지만
-   * Owner 미확정 → "제안(미확정)". 대비 7.63:1(contrast.test.ts가 4.5 이상을 고정).
+   * Teal strong(Dark) #3cb7ab 위 글자. Owner 확정(2026-12-09, RPL-63): #0b1220.
+   * #3cb7ab 위 7.63:1(contrast.test.ts가 4.5 이상을 고정). #007974 위에는 사용 금지(3.55:1),
+   * 흰 글자 금지(#ffffff on #3cb7ab = 2.46:1). Dark 버튼 배경은 #3cb7ab이다.
    */
   --primary: #3cb7ab;
-  --primary-foreground: #0b1220; /* 제안(미확정) */
+  --primary-foreground: #0b1220; /* Owner 확정(2026-12-09) */
 
   --secondary-foreground: #f2f4f6;
   --accent-foreground: #f2f4f6;

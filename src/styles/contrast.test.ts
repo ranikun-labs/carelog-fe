@@ -158,11 +158,15 @@ describe('Carelog Teal rule: text on brand-subtle must be brand-deep', () => {
   });
 });
 
-describe('Dark on-strong (Teal) — 제안(미확정)', () => {
-  it('keeps the proposed dark on-strong at 4.5:1 or more on Teal strong', () => {
+describe('Dark on-strong (Teal) — Owner 확정(2026-12-09)', () => {
+  it('keeps the confirmed dark on-strong at 4.5:1 or more on Teal strong', () => {
     expect(
       contrastRatio(token('dark', 'primary-foreground'), token('dark', 'primary')),
     ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('forbids white text on Dark Teal strong (#ffffff on #3cb7ab < 4.5)', () => {
+    expect(contrastRatio('#ffffff', token('dark', 'primary'))).toBeLessThan(4.5);
   });
 });
 
@@ -207,6 +211,7 @@ describe('Carelog brand.carelog Teal values (Foundation v1.0.0)', () => {
     ['light', 'brand-subtle', '#d9f1ef'],
     ['light', 'primary-foreground', '#ffffff'],
     ['dark', 'primary', '#3cb7ab'],
+    ['dark', 'primary-foreground', '#0b1220'],
     ['dark', 'brand-deep', '#8fe0d6'],
     ['dark', 'brand-subtle', '#0f2e2c'],
   ] as const)('%s %s = %s', (theme, name, expected) => {
