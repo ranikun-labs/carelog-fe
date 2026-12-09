@@ -61,7 +61,7 @@ export function CustomerCard({ customer, isSelected = false, onSelect }: Custome
           </p>
         ) : null}
         {customer.context?.summary ? (
-          <p className="type-supporting line-clamp-1 min-w-0 break-keep xl:flex-1">
+          <p className="type-supporting summary-clamp min-w-0 break-keep xl:flex-1">
             {customer.context.summary}
           </p>
         ) : null}
