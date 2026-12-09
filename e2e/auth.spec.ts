@@ -30,7 +30,7 @@ test('signup reaches the Customers empty flow when the canonical store is empty'
   await page.getByLabel('이름').fill('김치료');
   await page.getByLabel('이메일').fill('fixture@example.test');
   await page.getByLabel('비밀번호', { exact: true }).fill('fixture-secret');
-  await page.getByLabel('비밀번호 확인').fill('fixture-secret');
+  await page.getByLabel('비밀번호 확인', { exact: true }).fill('fixture-secret');
   await page.getByRole('button', { name: '회원가입', exact: true }).click();
 
   await expect(page).toHaveURL('/app/customers');
@@ -51,7 +51,7 @@ test('fixture login failure keeps entered fields and stays in the auth surface',
 
   await expect(page.getByRole('alert')).toHaveText('계정 정보를 확인할 수 없어요.');
   await expect(page.getByLabel('이메일')).toHaveValue('wrong-account');
-  await expect(page.getByLabel('비밀번호')).toHaveValue('wrong-secret');
+  await expect(page.getByLabel('비밀번호', { exact: true })).toHaveValue('wrong-secret');
   await expect(page.locator('[data-app-shell]')).toHaveCount(0);
 });
 
