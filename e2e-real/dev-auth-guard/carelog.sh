@@ -35,6 +35,11 @@ PRODUCT_READY_PATH="/api/v1/users/managers/rpl202-probe"
 # carelog-be 준비 증거: 하위 경로는 인증이 필요해 401. Gateway(DEV :19)가 JWT 필터에서 직접 401 을 내므로
 # (업스트림 본문 없음, Worker 가 {"status":401,"message":"Unauthorized."} 로 바꿈) 메시지는 보지 않고 상태 401 만 확인한다 (RPL-490).
 PRODUCT_READY_MSG=""
+# Carelog 앱 자체 준비 증거 (RPL-490): Gateway 공개 경로(/api/v1/v3/api-docs)는 JWT 필터를 통과해 carelog-be 까지 가고,
+# carelog-be 가 JwtAuthenticationEntryPoint 로 401 + 한글 메시지를 직접 낸다. Gateway 직접 401(본문 없음, Worker 가 "Unauthorized." 로 바꿈)과 구분된다.
+# carelog-be 가 아직 안 떴으면 Gateway 가 503(업스트림 불가)을 내므로 재시도한다.
+APP_READY_PATH="/api/v1/v3/api-docs"
+APP_READY_MSG="인증이 필요합니다. 로그인 후 다시 시도해주세요."
 # Core 준비 증거: 유효하지 않은 refresh 토큰 -> Core 401 (INVALID_REFRESH_TOKEN)
 CORE_READY_MSG="유효하지 않은 Refresh Token입니다."
 
@@ -69,6 +74,7 @@ print_plan() {
   준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
   준비 확인 2단계: POST $REFRESH_PATH 무효 토큰 (쓰기 없음). Core 401 + 메시지 준비 완료, 000/500/502/503/504 재시도
   준비 확인 3단계: GET $PRODUCT_READY_PATH (HTTP 401 만 확인(메시지 무관) 준비 완료, 000/502/503/504 재시도, 500 은 FAIL)
+  준비 확인 4단계: GET $APP_READY_PATH (carelog-be 가 직접 낸 401 + 메시지 일치 시 앱 준비 완료, 000/502/503/504 재시도, 그 외는 FAIL)
   ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
@@ -245,6 +251,8 @@ main() {
   carelog_core_ready
   # 3단계: carelog-be 준비 확인. 공개 managers 의 하위 경로는 인증이 필요해 Gateway 가 401 을 낸다.
   probe_until warmup-product GET "$PRODUCT_READY_PATH" "000 502 503 504" 401 "$PRODUCT_READY_MSG"
+  # 4단계: carelog-be 앱 자체 준비 확인 (warmup-carelog-app). Core 가 가입 때 carelog-be 를 호출하므로 가입 전에 끝낸다.
+  probe_until warmup-carelog-app GET "$APP_READY_PATH" "000 502 503 504" 401 "$APP_READY_MSG"
 
   case "$PHASE" in
     ratelimit) phase_ratelimit ;;
