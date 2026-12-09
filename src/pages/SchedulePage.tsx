@@ -38,6 +38,8 @@ import { useOptionalEventCreateActivation } from '@/state/EventCreateActivationC
 import { useOptionalEventStore } from '@/state/EventStoreContext';
 import type { ScheduleCustomer } from '@/types/customer';
 
+const MAX_POST_SAVE_SCROLL_ATTEMPTS = 20;
+
 export type ScheduleLoadState = 'ready' | 'loading' | 'error';
 
 export interface SchedulePageProps {
@@ -179,8 +181,10 @@ export function SchedulePage({
     if (!element || typeof element.scrollIntoView !== 'function') return;
 
     const isInitialAnchor = !didInitialAnchor.current;
+    const isPostSaveJump = Boolean(targetEventId) && didInitialAnchor.current;
     element.scrollIntoView({
-      behavior: targetEventId && didInitialAnchor.current ? 'smooth' : 'auto',
+      // smooth로 하면 스크롤 도중 레이아웃(scrollHeight)이 바뀌어 중단되고 재시도도 없다.
+      behavior: 'auto',
       block: targetEventId || !didInitialAnchor.current ? 'center' : 'start',
     });
     if (isInitialAnchor) {
@@ -190,9 +194,33 @@ export function SchedulePage({
         at: performance.now(),
       };
     }
-    pendingAgendaTargetId.current = null;
     didInitialAnchor.current = true;
-    shouldScrollToSelection.current = false;
+
+    if (!isPostSaveJump) {
+      pendingAgendaTargetId.current = null;
+      shouldScrollToSelection.current = false;
+      return;
+    }
+
+    // 저장 직후 점프는 행이 스크롤 영역 안에 들어온 것을 확인한 뒤에만 목표를 지운다.
+    // 레이아웃이 자리 잡는 몇 프레임 동안 어긋나면 같은 목표로 다시 맞춘다.
+    let attempts = 0;
+    let frame = 0;
+    const settle = () => {
+      const surfaceRect = scrollSurface.getBoundingClientRect();
+      const rowRect = element.getBoundingClientRect();
+      const isInside = rowRect.top >= surfaceRect.top && rowRect.bottom <= surfaceRect.bottom;
+      if (isInside || attempts >= MAX_POST_SAVE_SCROLL_ATTEMPTS) {
+        pendingAgendaTargetId.current = null;
+        shouldScrollToSelection.current = false;
+        return;
+      }
+      attempts += 1;
+      element.scrollIntoView({ behavior: 'auto', block: 'center' });
+      frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
+    return () => cancelAnimationFrame(frame);
   }, [
     effectiveLoadState,
     selectedDateKey,
