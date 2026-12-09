@@ -113,6 +113,11 @@ jobs:
         shell: bash
         run: pnpm run build 2>&1 | tee .artifacts/ci/build.log
 
+      - name: Production bundle fixture leakage check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm run verify:leakage 2>&1 | tee .artifacts/ci/leakage.log
+
       - name: Install Chromium for the same-origin DEV edge spec
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         shell: bash
