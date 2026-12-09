@@ -300,7 +300,8 @@ test('save notice does not cover the upcoming heading or add button on customer 
     return box.y < noticeBox.y + noticeBox.height && noticeBox.y < box.y + box.height;
   };
   expect(await overlaps(page.locator(UPCOMING_TITLE))).toBe(false);
-  expect(await overlaps(page.getByRole('button', ADD_EVENT_BUTTON))).toBe(false);
+  // 이벤트 폼의 제출 버튼도 같은 이름이라, 추가 버튼(data-add-event)으로 한정한다.
+  expect(await overlaps(page.locator('button[data-add-event]'))).toBe(false);
 });
 
 // Design system §1.7: at most 2 lines, no ellipsis. Measured on the real copy at the narrowest width, with the longest
