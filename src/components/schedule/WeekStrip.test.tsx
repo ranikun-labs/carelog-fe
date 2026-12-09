@@ -22,6 +22,15 @@ function renderStrip(selectedDateKey: string, eventDateKeys: ReadonlySet<string>
 }
 
 describe('WeekStrip', () => {
+  it('marks only the selected day with a primary inset ring besides the face color (WCAG 1.4.1)', () => {
+    renderStrip('2026-08-18', new Set());
+    const selected = screen.getByRole('button', { current: 'date' });
+    expect(selected).toHaveClass('inset-ring-2', 'inset-ring-primary');
+    for (const b of screen.getAllByRole('button').filter((x) => x !== selected)) {
+      expect(b).not.toHaveClass('inset-ring-primary');
+    }
+  });
+
   it('keeps a cross-week selected date inside the visible seven-day window', () => {
     const onSelect = renderStrip('2026-08-18', new Set(['2026-08-18']));
 

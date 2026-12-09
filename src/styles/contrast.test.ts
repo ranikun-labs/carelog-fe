@@ -116,6 +116,16 @@ describe.each(['light', 'dark'] as const)('Foundation v1 %s theme contrast (>= 4
       ).toBeGreaterThanOrEqual(3);
     }
   });
+
+  // 선택 표시 테두리(RPL-470, WCAG 1.4.11): inset-ring-primary가 놓이는 모든 면과 3:1 이상.
+  it('selected-state inset ring (primary) is at least 3:1 on every surface a selected item sits on', () => {
+    for (const surface of ['card', 'page', 'inset', 'control', 'brand-subtle']) {
+      expect(
+        contrastRatio(token(theme, 'primary'), token(theme, surface)),
+        `primary on ${surface}`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 describe('Carelog Teal rule: text on brand-subtle must be brand-deep', () => {

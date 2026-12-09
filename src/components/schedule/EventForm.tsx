@@ -352,7 +352,7 @@ export function EventForm({
                     'rounded-control type-body flex min-h-11 cursor-pointer items-center gap-2 px-3 font-semibold',
                     'has-[:disabled]:cursor-default has-[:disabled]:opacity-50',
                     status === value
-                      ? 'bg-brand-subtle text-brand-deep'
+                      ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
                       : 'bg-control text-foreground',
                   )}
                 >
