@@ -82,7 +82,7 @@ export function AgendaRow({
         className="focus-visible:outline-primary rounded-inset absolute inset-0 z-0 block h-full w-full cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2"
       />
 
-      <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3">
+      <div className="agenda-row-stack pointer-events-none relative z-10 flex min-w-0 items-start gap-3">
         <time
           id={timeId}
           dateTime={coordinate}
@@ -131,7 +131,7 @@ export function AgendaRow({
           ) : null}
 
           {event.note && event.note !== title ? (
-            <p className="type-supporting text-text-secondary line-clamp-1 break-keep">
+            <p className="type-supporting text-text-secondary summary-clamp break-keep">
               {event.note}
             </p>
           ) : null}
