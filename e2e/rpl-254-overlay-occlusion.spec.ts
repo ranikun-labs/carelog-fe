@@ -80,6 +80,8 @@ async function saveFromCustomerDetail(
 type TimelineRow = {
   form: boolean;
   notice: boolean;
+  // performance.now() at the sample, to measure how long after the notice the form unmounts.
+  at: number;
   tops: (number | null)[];
 };
 
@@ -133,6 +135,7 @@ async function startTimeline(page: Page, anchors: Anchor[]) {
       const row: TimelineRow = {
         form: document.querySelector('[data-event-form]') !== null,
         notice: document.querySelector('[data-event-saved-notice] p') !== null,
+        at: performance.now(),
         // Measured in the scroll container's content coordinates (top - container.top + scrollTop), so a scroll that
         // runs after a save (the page scrolls to the saved row) does not count as a change; a push by the notice does.
         tops: list.map((anchor) => {
@@ -197,7 +200,17 @@ for (const surface of ['customer', 'schedule'] as const) {
       // earlier rows; the notice must not change anything from this row on.
       const before = timeline[firstNotice - 1];
       expect(before?.notice).toBe(false);
-      expect(before?.form).toBe(false);
+      if (surface === 'schedule') {
+        expect(before?.form).toBe(false);
+      } else {
+        // Customer detail: the notice appears first, then the form unmounts after its 200ms close motion
+        // (Jira RPL-254 comment 11348: notice 617ms, form unmount 811ms). The form must be gone within 250ms.
+        const formGone = timeline.find((row, index) => index >= firstNotice && !row.form);
+        expect(formGone, 'the form must unmount after the notice appears').toBeDefined();
+        expect((formGone?.at ?? Infinity) - (timeline[firstNotice]?.at ?? 0)).toBeLessThanOrEqual(
+          250,
+        );
+      }
       expect(before?.tops.every((top) => top !== null)).toBe(true);
       // The notice's own transitions must not move anything: the row where it appears and the row where it goes.
       const insertionRow = timeline[firstNotice];
