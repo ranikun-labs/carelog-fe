@@ -165,8 +165,8 @@ Packages 읽기 권한이 있는 토큰이 필요하다.
 **준비 확인 (측정 전, 쓰기 없음 또는 준비용 1회)**
 - 1단계: 인증 없는 보호 API GET이 Gateway에서 401을 받는지 본다. Gateway와 JWT 필터가 살아 있다는 것만 증명한다. 제품 wake는 일으키지 않는다. 000/502/503/504는 재시도(최대 24회 × 15 s).
 - 2단계(Core, 쓰기 없음): Carelog는 `POST /api/v1/auth/refresh`에 무효 토큰을 보내 401 "유효하지 않은 Refresh Token입니다."를 기대한다. Finance는 존재하지 않는 계정으로 `POST` 로그인해 401 "Invalid credentials."를 기대한다. Core 500은 이 단계에서만 재시도한다. 재시도는 61 s 간격·최대 5회로 두어 refresh 한도(20/60)·로그인 한도(10/60)를 넘기지 않게 했다. Finance는 이 뒤 61 s를 기다린 다음 워밍업 가입을 한다.
-- 3단계(제품 경로): Carelog는 `GET /api/v1/users/managers/rpl202-probe`(인증 없음)가 **401 이면서 JSON 본문 `message`가 carelog-be 문구 "인증이 필요합니다. 로그인 후 다시 시도해주세요."와 같을 때만** 준비 완료로 본다. 401이어도 본문이 비었거나(0 byte) 비JSON이거나 다른 문구면 Gateway 직접 응답으로 보고 준비 전으로 취급해 예산 안에서 기다린다(RPL-504: 기동 중 Gateway 401로 가입을 시작하지 않기 위함). 상태 코드만으로는 준비 완료라고 하지 않는다.
-- 4단계(앱 경로): Carelog는 `GET /api/v1/v3/api-docs`가 같은 기준(401 + carelog-be 문구 일치)을 낼 때 carelog-be 준비 완료로 본다. 가입 전에 끝낸다. `GET /api/v1/users/managers` 기본 경로는 POST 전용이라 GET 준비 확인에 쓰지 않는다. Finance는 워밍업 계정으로 로그인한 뒤 `GET /api/finance/journals`를 본다. 000/502/503/504는 wake 신호로 보고 예산(최대 24회 × 15 s, 6분) 안에서 재시도한다. 500은 준비 전 응답이 아니라 FAIL(종료 1)이다.
+- 3단계(carelog-be 준비, Carelog의 유일한 기준): Carelog는 `GET /api/v1/v3/api-docs`(인증 없음, Gateway 공개 경로를 거쳐 carelog-be까지 간다)가 **401 이면서 JSON 본문 `message`가 carelog-be 문구 "인증이 필요합니다. 로그인 후 다시 시도해주세요."와 같을 때만** carelog-be 준비 완료로 본다. 401이어도 본문이 비었거나(0 byte) 비JSON이거나 다른 문구면 Gateway 직접 응답으로 보고 준비 전으로 취급해 예산 안에서 기다린다(RPL-504: 기동 중 Gateway 401로 가입을 시작하지 않기 위함). 상태 코드만으로는 준비 완료라고 하지 않는다. 가입 전에 끝낸다. 000/502/503/504는 wake 신호로 보고 예산(최대 24회 × 15 s, 6분) 안에서 재시도한다. 500은 준비 전 응답이 아니라 FAIL(종료 1)이다.
+- managers 하위 경로(`/api/v1/users/managers/...`)는 준비 판정에 쓰지 않는다. platform-services#90(RPL-480) 이후 공개 경로가 아니어서 Gateway JWT 401만 돌려주기 때문이다. Finance 준비는 워밍업 계정으로 로그인한 뒤 `GET /api/finance/journals`를 본다.
 - 예산을 넘기면 INVALID(종료 3)로 끝나며 FAIL이 아니다. 준비 확인 어느 단계든 같은 규칙을 쓴다.
 - 워밍업 가입이 503을 받으면 측정 무효다. 가입은 재시도하지 않는다(중복 생성 방지). POST 결과가 불확실한 경우도 재시도하지 않는다.
 - 측정 중 000/502/503/504가 나오면 INVALID로 중단한다. 다시 실행하기 전에 한도 창이 풀리도록 1분 이상 기다린다.
@@ -183,7 +183,7 @@ Packages 읽기 권한이 있는 토큰이 필요하다.
 
 **UNKNOWN (실행 전 확인)**
 - Finance `PUBLIC_ORIGIN`은 wrangler secret이라 레포에서 확인할 수 없다. Worker는 요청 URL의 origin이 `PUBLIC_ORIGIN`과 같은지 강제하므로, 실제 값이 `https://finance-harness-fe-dev.ranikunlabs.workers.dev`가 아니면 Finance 요청이 403이 된다. 스크립트는 값을 가정하지 않고 Origin 헤더로 이 URL을 보낸다.
-- Carelog 제품 준비 경로 `GET /api/v1/users/managers/rpl202-probe`의 기대 401 메시지는 carelog-be `JwtAuthenticationEntryPoint` 문구와 대조했다. DEV에서 이 경로가 그 문구를 실제로 내는지는 아직 확인하지 않았다(RPL-504 사고: 같은 경로가 Gateway 401을 빈 본문으로 냈다). 준비 판정 테스트는 가짜 curl 기반 fixture 테스트다(`e2e-real/dev-auth-guard/probe_readiness.test.sh`).
+- Carelog 준비 판정 경로 `GET /api/v1/v3/api-docs`의 기대 401 문구는 carelog-be `JwtAuthenticationEntryPoint` 문구와 대조했다. DEV 실측은 아직 없다. 준비 판정 테스트는 가짜 curl 기반 fixture 테스트다(`e2e-real/dev-auth-guard/probe_readiness.test.sh`). 이 테스트는 carelog.sh의 실제 경로·문구 값을 읽어 검사한다.
 - Gateway 429와 Worker 429의 구분은 하지 않는다(아래 PROD 목록 참고).
 
 **소유**

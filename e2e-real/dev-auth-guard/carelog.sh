@@ -31,17 +31,13 @@ REFRESH_PATH="/api/v1/auth/refresh"
 CUSTOMERS_PATH="/api/v1/users/customers"
 EVENTS_PATH="/api/v1/customer-events"
 READY_PATH="$CUSTOMERS_PATH"
-PRODUCT_READY_PATH="/api/v1/users/managers/rpl202-probe"
-# carelog-be 준비 증거 (단일 기준, RPL-504): 401 이고 JSON 본문 message 가 아래 문구와 같을 때만 "carelog-be 준비 완료"다.
+# carelog-be 준비 판정의 유일한 기준 (RPL-504): 공개 경로 GET /api/v1/v3/api-docs 가 401 이고
+# JSON 본문 message 가 아래 문구와 같을 때만 "carelog-be 준비 완료"다.
 #   출처: carelog-be JwtAuthenticationEntryPoint 가 내는 401 문구.
-#   Gateway 가 JWT 필터에서 내는 401 은 본문이 비어 있거나(0 byte) 다른 문구라 통과하지 못하고, 예산 안에서 기다린다.
-#   같은 문구를 쓰는 것이 기준이다. README "DEV 실환경 인증 E2E" 준비 확인 절과 함께 고친다.
-CARELOG_BE_AUTH_MSG="인증이 필요합니다. 로그인 후 다시 시도해주세요."
-# 제품 경로 준비 확인 (3단계): 공개 managers 하위 경로(인증 필요)에 carelog-be 401 문구를 요구한다.
-PRODUCT_READY_MSG="$CARELOG_BE_AUTH_MSG"
-# 앱 준비 확인 (4단계): Gateway 공개 경로(/api/v1/v3/api-docs)는 JWT 필터를 통과해 carelog-be 까지 간다.
-# carelog-be 가 아직 안 떴으면 Gateway 가 503(업스트림 불가)을 내므로 재시도한다.
+#   Gateway 가 JWT 필터에서 내는 401(빈 본문 또는 "Unauthorized.")은 문구가 달라 통과하지 못하고 예산 안에서 기다린다.
+#   Gateway 가 살아 있는지만 보는 1단계(READY_PATH, 상태 401)는 carelog-be 준비 증거로 쓰지 않는다.
 APP_READY_PATH="/api/v1/v3/api-docs"
+CARELOG_BE_AUTH_MSG="인증이 필요합니다. 로그인 후 다시 시도해주세요."
 APP_READY_MSG="$CARELOG_BE_AUTH_MSG"
 # Core 준비 증거: 유효하지 않은 refresh 토큰 -> Core 401 (INVALID_REFRESH_TOKEN)
 CORE_READY_MSG="유효하지 않은 Refresh Token입니다."
@@ -76,9 +72,8 @@ print_plan() {
   시작 시 RUN_ID 를 생성하고 모든 합성 데이터에 접두어 e2e-rpl202-<RUN_ID> 를 붙인다.
   준비 확인 1단계: GET $READY_PATH (인증 없음, 401 이 정상. 최대 6분, 503/504/000 은 재시도)
   준비 확인 2단계: POST $REFRESH_PATH 무효 토큰 (쓰기 없음). Core 401 + 메시지 준비 완료, 000/500/502/503/504 재시도
-  준비 확인 3단계: GET $PRODUCT_READY_PATH (401 + JSON message 가 carelog-be 문구와 일치할 때만 준비 완료.
-                   빈 본문·비JSON·다른 401 은 Gateway 직접 응답으로 보고 재시도, 000/502/503/504 재시도, 500 은 FAIL)
-  준비 확인 4단계: GET $APP_READY_PATH (401 + carelog-be 문구 일치 시 앱 준비 완료, 빈 본문·다른 401 은 재시도, 000/502/503/504 재시도)
+  준비 확인 3단계: GET $APP_READY_PATH (401 + JSON message 가 carelog-be 문구와 일치할 때만 carelog-be 준비 완료.
+                   빈 본문·비JSON·다른 401 은 Gateway 직접 응답으로 보고 재시도, 000/502/503/504 재시도)
   ratelimit: 창 대기 61 s -> POST $SIGNUP_PATH 빈 본문 6회(400) -> 7회째 429
              창 대기 61 s -> POST $LOGIN_PATH 없는 계정 10회(401) -> 11회째 429
   logout   : 가입 -> 로그인 -> GET $CUSTOMERS_PATH 200 -> POST $LOGOUT_PATH 204
@@ -253,12 +248,10 @@ main() {
   start_run "$TARGET" "carelog-$PHASE"
   wait_ready "$READY_PATH"
   carelog_core_ready
-  # 3단계·4단계: carelog-be 준비 확인. 401 이어도 carelog-be 문구가 아니면(Gateway 직접 401) 준비 완료로 보지 않는다 (RPL-504).
-  # 이 두 단계만 PROBE_WAIT_UNMATCHED 를 켠다. Core 준비(warmup-core)는 Finance 와 공용이라 기존 규칙을 그대로 둔다.
+  # 3단계: carelog-be 준비 확인 (warmup-carelog-app). 401 이어도 carelog-be 문구가 아니면(Gateway 직접 401) 준비 완료로 보지 않는다 (RPL-504).
+  # PROBE_WAIT_UNMATCHED 는 이 호출에만 켠다. Core 준비(warmup-core)는 Finance 와 공용이라 기존 규칙을 그대로 둔다.
+  # Core 가 가입 때 carelog-be 를 호출하므로 가입 전에 끝낸다.
   local PROBE_WAIT_UNMATCHED=1
-  # 3단계: 제품 경로. 공개 managers 하위 경로는 인증이 필요해 401 이 정상이지만, 본문 문구로 carelog-be 의 응답인지 확인한다.
-  probe_until warmup-product GET "$PRODUCT_READY_PATH" "000 502 503 504" 401 "$PRODUCT_READY_MSG"
-  # 4단계: carelog-be 앱 자체 준비 확인 (warmup-carelog-app). Core 가 가입 때 carelog-be 를 호출하므로 가입 전에 끝낸다.
   probe_until warmup-carelog-app GET "$APP_READY_PATH" "000 502 503 504" 401 "$APP_READY_MSG"
 
   case "$PHASE" in
