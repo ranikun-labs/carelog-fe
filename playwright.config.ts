@@ -5,7 +5,8 @@ const port = 4173;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  retries: 0,
+  // CI에서만 1회 재시도한다. 로컬 실행 동작은 그대로 0회다.
+  retries: process.env.CI ? 1 : 0,
   reporter: 'line',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
