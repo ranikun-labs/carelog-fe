@@ -117,6 +117,23 @@ landscape host. The app uses a single-column surface with bottom navigation on p
 and approximately 520/560 px content surfaces at tablet widths, and an adaptive-host seam for later
 desktop composition.
 
+## 사설 패키지 설치
+
+`@ranikun-labs/react-ui`는 GitHub Packages(`https://npm.pkg.github.com`)에 배포된 사설 패키지이며
+`.npmrc`가 `@ranikun-labs` scope를 그 registry로 매핑한다. 설치(`pnpm install`)에는 GitHub
+Packages 읽기 권한이 있는 토큰이 필요하다.
+
+- 로컬: 읽기 권한(`read:packages`)이 있는 개인 토큰을 `NODE_AUTH_TOKEN` 환경변수 또는
+  사용자 홈의 npm userconfig(`~/.npmrc`)로 제공한다. 토큰을 레포의 `.npmrc`나 커밋 가능한 파일에
+  넣지 않는다.
+- CI(`.github/workflows`): `actions/setup-node`의 `registry-url`과 `scope`가 npmrc auth 항목을
+  생성하고, 설치 단계는 `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`으로 인증한다. 설치 로그에
+  토큰이 남으면 로그를 지우고 실패 처리한다.
+- Cloudflare Workers Builds: CI와 동등한 npmrc 인증을 빌드 환경에서 제공해야 한다(예: 빌드 변수로
+  주입한 토큰을 userconfig에 기록). 이 설정이 없으면 `@ranikun-labs` 패키지 설치가 실패한다.
+
+`.npmrc`의 registry 매핑 규칙은 변경하지 않는다.
+
 ### DEV 실환경 인증 E2E (RPL-202, 준비 단계)
 
 `e2e-real/dev-auth-guard/`의 bash 스크립트(`lib.sh`, `carelog.sh`, `finance.sh`). 대상 URL은 스크립트에 고정돼 있고 환경 변수로 바꿀 수 없다. 아직 실행하지 않았다.
