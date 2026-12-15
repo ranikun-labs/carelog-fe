@@ -113,6 +113,23 @@ jobs:
         shell: bash
         run: pnpm run build 2>&1 | tee .artifacts/ci/build.log
 
+      - name: Production bundle fixture leakage check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm run verify:leakage 2>&1 | tee .artifacts/ci/leakage.log
+
+      - name: Install Chromium for the same-origin DEV edge spec
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Same-origin DEV edge Playwright spec
+        # The Playwright webServer builds with VITE_CARELOG_API_BASE_URL=/ and serves dist/ on 127.0.0.1.
+        # The spec forwards /api through the Worker handler; it needs no secrets.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm run test:e2e:same-origin 2>&1 | tee .artifacts/ci/same-origin-e2e.log
+
       - name: Preserve exact phase and assertion evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -120,5 +137,125 @@ jobs:
           name: carelog-fe-ci-${{ github.run_id }}-${{ github.run_attempt }}
           path: .artifacts/ci/
           include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+
+  e2e:
+    # RPL-493: ./e2e Playwright 전체 스위트(6개 viewport 프로젝트)를 PR 머지 게이트에서 실행한다.
+    # 기존 verify job은 건드리지 않고 별도 job으로 둔다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      PLAYWRIGHT_HTML_OPEN: never
+      PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-results.json
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 observed 2026-11-09
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+          registry-url: https://npm.pkg.github.com
+          scope: '@ranikun-labs'
+
+      - name: Select pinned pnpm and cache path
+        id: pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.15.1 --activate
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dependency store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: carelog-pnpm-${{ runner.os }}-node22-pnpm11-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install frozen dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium with system dependencies
+        shell: bash
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright e2e suite
+        # playwright.config.ts webServer가 build:e2e 후 vite preview(127.0.0.1:4173)를 띄운다.
+        # --trace off: CI 아티팩트 용량을 줄이고, 실패 증거는 HTML 리포트로 남긴다.
+        # json: 재시도 후 통과(flaky) 집계를 요약 단계가 읽는다. CI retries=1이라 flaky가 초록으로 가려지지 않게 한다.
+        shell: bash
+        run: pnpm exec playwright test --trace off --reporter=line,html,json
+
+      - name: Summarize Playwright results
+        # 결과 집계 전용 단계다. 실패를 만들지 않도록 예외를 삼키고 항상 exit 0으로 끝낸다.
+        # job의 통과/실패는 위 Playwright 단계 결과만으로 정해진다.
+        if: always()
+        shell: bash
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          const resultFile = 'playwright-results.json';
+          const lines = ['## Playwright e2e 결과'];
+          const cell = (v) => String(v).replace(/\|/g, '\\|');
+          try {
+            if (!fs.existsSync(resultFile)) {
+              lines.push('결과 파일이 없습니다. 테스트 실행 전 단계에서 중단되었을 수 있습니다.');
+            } else {
+              const report = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+              const stats = report.stats || {};
+              lines.push(
+                '',
+                '| 구분 | 개수 |',
+                '| --- | ---: |',
+                `| 통과 (expected) | ${stats.expected ?? 0} |`,
+                `| 실패 (unexpected) | ${stats.unexpected ?? 0} |`,
+                `| 재시도 후 통과 (flaky) | ${stats.flaky ?? 0} |`,
+                `| 건너뜀 (skipped) | ${stats.skipped ?? 0} |`,
+              );
+              const flaky = [];
+              const walk = (suites, inheritedFile) => {
+                for (const suite of suites || []) {
+                  const file = suite.file || inheritedFile;
+                  walk(suite.suites, file);
+                  for (const spec of suite.specs || []) {
+                    for (const test of spec.tests || []) {
+                      if (test.status === 'flaky') {
+                        flaky.push(`- ${cell(file || '')} > ${cell(spec.title)} [${cell(test.projectName)}]`);
+                      }
+                    }
+                  }
+                }
+              };
+              walk(report.suites, '');
+              lines.push('', '### 재시도 후 통과한 테스트 (flaky)');
+              lines.push(...(flaky.length ? flaky : ['없음']));
+            }
+          } catch (error) {
+            lines.push('', `결과 파일을 읽지 못했습니다: ${cell(error.message)}`);
+          }
+          const text = lines.join('\n') + '\n';
+          if (summaryPath) {
+            fs.appendFileSync(summaryPath, text);
+          } else {
+            console.log(text);
+          }
+          NODE
+
+      - name: Upload Playwright HTML report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: carelog-fe-e2e-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: playwright-report/
           if-no-files-found: warn
           retention-days: 7

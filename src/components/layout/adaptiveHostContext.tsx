@@ -74,6 +74,14 @@ export interface SelectEventOptions {
 
 const AdaptiveHostContext = createContext<AdaptiveHostContextValue | null>(null);
 
+// The active pane owns the application-level scroll marker. Standalone surfaces
+// remain primary when rendered without an AdaptiveHost.
+const PrimaryScrollPaneContext = createContext(true);
+export const PrimaryScrollPaneProvider = PrimaryScrollPaneContext.Provider;
+export function usePrimaryScrollPane() {
+  return useContext(PrimaryScrollPaneContext);
+}
+
 export function AdaptiveHostProvider({
   value,
   children,

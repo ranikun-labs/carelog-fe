@@ -104,7 +104,7 @@ describe('CustomerTimeline', () => {
 
   it('renders an empty state when there are no entries', () => {
     renderTimeline([]);
-    expect(screen.getByText('아직 기록이 없습니다.')).toBeVisible();
+    expect(screen.getByText('아직 기록이 없어요.')).toBeVisible();
   });
 
   it('projects OCCURRED and CANCELLED events while excluding PLANNED', () => {

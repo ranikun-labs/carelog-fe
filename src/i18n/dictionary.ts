@@ -90,6 +90,11 @@ export interface Messages {
     retry: string;
     unavailableTitle: string;
     unavailableDescription: string;
+    unavailableNowTitle: string;
+    unavailableGoCustomers: string;
+    unavailableGoSchedule: string;
+    unavailableLater: string;
+    questionUnavailablePlaceholder: string;
   };
   auth: {
     entry: {
@@ -105,14 +110,32 @@ export interface Messages {
       loginDescription: string;
       signupTitle: string;
       signupDescription: string;
-      account: string;
+      name: string;
+      email: string;
       secret: string;
       secretConfirmation: string;
+      secretRule: string;
+      showSecret: string;
+      showSecretConfirmation: string;
+      showSecretAction: string;
       accountRequired: string;
+      accountTooLong: string;
+      nameRequired: string;
+      emailInvalid: string;
       secretRequired: string;
+      secretLength: string;
+      secretCharacters: string;
+      secretBytes: string;
+      retrySameAction: string;
+      retrySameWarning: string;
+      retryNewRequestWarning: string;
       secretMismatch: string;
       invalidCredentials: string;
       genericFailure: string;
+      signupConflict: string;
+      signupInvalid: string;
+      signupUnavailable: string;
+      signupRegisteredLoginRequired: string;
       submitting: string;
       loginAction: string;
       signupAction: string;
@@ -141,6 +164,7 @@ export interface Messages {
       retry: string;
       dismiss: string;
     };
+    logoutNotice: { title: string; description: string };
     account: { entry: string; title: string; description: string; logout: string };
   };
   carelog: {
@@ -152,6 +176,10 @@ export interface Messages {
     server: string;
     network: string;
     protocol: string;
+    loadNetwork: string;
+    loadServer: string;
+    cancelUnconfirmed: string;
+    loadProtocol: string;
     configuration: string;
     unknown: string;
   };

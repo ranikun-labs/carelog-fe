@@ -86,7 +86,7 @@ function createListCustomerPort(list: CustomerPort['list']): CustomerPort {
 
 async function signInFromLoginPage() {
   await screen.findByRole('heading', { name: 'Carelog 로그인' });
-  fireEvent.change(screen.getByLabelText('계정'), { target: { value: 'owner@example.test' } });
+  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'owner@example.test' } });
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'test-secret' } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '로그인' }));
@@ -294,7 +294,7 @@ describe('application router', () => {
         <TestAppRouter authPort={authenticatedAuthPort} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
   });
 
   it('marks Customers active while on the customers list route', async () => {
@@ -327,7 +327,7 @@ describe('application router', () => {
         <TestAppRouter authPort={authenticatedAuthPort} />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
   });
 
   it('renders the customer import and handoff placeholder routes', async () => {
@@ -371,7 +371,7 @@ describe('application router', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('아직 고객이 없습니다')).toBeVisible();
+    expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();
     fireEvent.click(screen.getByRole('link', { name: '첫 고객 추가' }));
     expect(await screen.findByRole('heading', { name: '첫 고객 추가' })).toBeVisible();
 
@@ -388,7 +388,7 @@ describe('application router', () => {
     );
     expect(screen.getByTestId('customer-memo-copy')).toHaveTextContent('직접 작성한 메모');
     expect(
-      screen.queryByRole('heading', { name: '페이지를 찾을 수 없습니다' }),
+      screen.queryByRole('heading', { name: '페이지를 찾을 수 없어요' }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '일정 추가' })).toBeEnabled();
 
@@ -451,7 +451,7 @@ describe('application router', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText('박세입')).toBeVisible();
-    expect(screen.queryByText('아직 고객이 없습니다')).not.toBeInTheDocument();
+    expect(screen.queryByText('아직 고객이 없어요')).not.toBeInTheDocument();
     unmount();
 
     render(
@@ -477,8 +477,8 @@ describe('application router', () => {
 
     await signInFromLoginPage();
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중입니다');
-    expect(screen.queryByText('아직 고객이 없습니다')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중이에요');
+    expect(screen.queryByText('아직 고객이 없어요')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '일정' })).not.toBeInTheDocument();
 
     await act(async () => {
@@ -503,14 +503,14 @@ describe('application router', () => {
 
     await signInFromLoginPage();
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중입니다');
-    expect(screen.queryByText('아직 고객이 없습니다')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중이에요');
+    expect(screen.queryByText('아직 고객이 없어요')).not.toBeInTheDocument();
 
     await act(async () => {
       request.resolve([]);
       await request.promise;
     });
-    expect(await screen.findByText('아직 고객이 없습니다')).toBeVisible();
+    expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();
     expect(screen.getByRole('link', { name: '첫 고객 추가' })).toBeVisible();
   });
 
@@ -533,8 +533,8 @@ describe('application router', () => {
       );
 
       await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
-      expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중입니다');
-      expect(screen.queryByText('아직 고객이 없습니다')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중이에요');
+      expect(screen.queryByText('아직 고객이 없어요')).not.toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: '일정' })).not.toBeInTheDocument();
 
       await act(async () => {
@@ -543,7 +543,7 @@ describe('application router', () => {
       });
 
       if (destination === 'customers') {
-        expect(await screen.findByText('아직 고객이 없습니다')).toBeVisible();
+        expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();
       } else {
         expect(await screen.findByRole('heading', { name: '일정' })).toBeVisible();
       }
@@ -573,7 +573,7 @@ describe('application router', () => {
       await failedRead.promise.catch(() => undefined);
     });
     expect(
-      await screen.findByText('서비스가 잠시 응답하지 않습니다. 데이터는 보존됩니다.'),
+      await screen.findByText('서비스가 잠시 응답하지 않아요. 데이터는 보존돼요.'),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeVisible();
     expect(screen.queryByRole('link', { name: '첫 고객 추가' })).not.toBeInTheDocument();
@@ -602,7 +602,7 @@ describe('application router', () => {
     );
 
     await signInFromLoginPage();
-    expect(await screen.findByText('세션을 복구하는 중입니다')).toBeVisible();
+    expect(await screen.findByText('세션을 복구하는 중이에요')).toBeVisible();
     expect(await screen.findByRole('heading', { name: '일정' })).toBeVisible();
     expect(authPort.recoveryAttemptCount).toBe(1);
     expect(list).toHaveBeenCalledTimes(2);
@@ -613,7 +613,7 @@ describe('application router', () => {
       bootstrapSession: async () => ({ status: 'anonymous' }),
       login: async () => ({ ok: true }),
       signup: async () => ({ ok: false, failure: { kind: AUTH_ERROR_KIND.UNKNOWN } }),
-      logout: async () => undefined,
+      logout: async () => ({ status: 'revoked' }) as const,
       recoverSession: async () => ({
         ok: false,
         failure: { kind: AUTH_ERROR_KIND.UNAUTHORIZED },
@@ -639,7 +639,7 @@ describe('application router', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    await waitFor(() => expect(screen.getByLabelText('계정')).toHaveValue(''));
+    await waitFor(() => expect(screen.getByLabelText('이메일')).toHaveValue(''));
     expect(screen.getByRole('heading', { name: 'Carelog 로그인' })).toBeVisible();
     expect(screen.getByRole('link', { name: '회원가입' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '일정' })).not.toBeInTheDocument();

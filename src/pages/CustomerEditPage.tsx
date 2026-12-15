@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
@@ -10,12 +11,13 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { AdaptiveSurface } from '@/components/layout/adaptiveHostContext';
 import { buildAppCustomerDetailPath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { AppNotFoundPage } from '@/pages/AppNotFoundPage';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 
 export function CustomerEditPage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { customerId = '' } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -56,7 +58,7 @@ export function CustomerEditPage() {
     if (customerStore.error) {
       return (
         <div role="alert" className="p-6">
-          {t(getCarelogMessageKey(customerStore.error))}
+          {t(getCarelogLoadMessageKey(customerStore.error))}
         </div>
       );
     }
@@ -92,7 +94,10 @@ export function CustomerEditPage() {
         backLabel={t('customers.back')}
         onBack={() => navigate(buildAppCustomerDetailPath(currentCustomer.id))}
       />
-      <div className="flex-1 scroll-pb-28 overflow-y-auto p-6">
+      <div
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
+        className="flex-1 scroll-pb-28 overflow-y-auto p-6"
+      >
         <CustomerForm
           mode="edit"
           saveKey={saveKey}

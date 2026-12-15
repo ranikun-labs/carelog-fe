@@ -19,6 +19,7 @@ import {
   type AuthCommandResult,
   type AuthCredentialFixture,
   type AuthFailure,
+  type AuthLogoutResult,
   type AuthPort,
   type AuthSignupFixture,
   type AuthState,
@@ -38,9 +39,15 @@ export interface AuthContextValue {
   isSessionCurrent: (sessionRevision: number) => boolean;
   failClosedSession: (sessionRevision: number) => boolean;
   operationError: AuthOperationError | null;
+  /**
+   * Set when the last logout cleared this browser but could not confirm that the
+   * server session ended. Non-blocking: the user is already signed out locally.
+   */
+  serverSessionUnconfirmed: boolean;
+  dismissServerSessionNotice: () => void;
   login: (input: AuthCredentialFixture) => Promise<AuthCommandResult>;
   signup: (input: AuthSignupFixture) => Promise<AuthCommandResult>;
-  logout: () => Promise<void>;
+  logout: () => Promise<AuthLogoutResult>;
   retryBootstrap: () => void;
   reportFailure: (failure: AuthFailure, retry?: () => void | Promise<void>) => void;
   retryOperation: () => Promise<void>;
@@ -75,13 +82,14 @@ export function AuthProvider({ children, authPort }: { children: ReactNode; auth
   const [sessionRevision, setSessionRevision] = useState(0);
   const sessionRevisionRef = useRef(0);
   const [operationError, setOperationError] = useState<AuthOperationError | null>(null);
+  const [serverSessionUnconfirmed, setServerSessionUnconfirmed] = useState(false);
   const authStateRef = useRef(authState);
   const recoveryAttemptRef = useRef(0);
   const recoveryPromiseRef = useRef<Promise<boolean> | null>(null);
   const sessionEpochRef = useRef(0);
   const bootstrapGenerationRef = useRef(0);
   const bootstrapPromiseRef = useRef<Promise<void> | null>(null);
-  const logoutPromiseRef = useRef<Promise<void> | null>(null);
+  const logoutPromiseRef = useRef<Promise<AuthLogoutResult> | null>(null);
   const logoutEpochRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const operationErrorRef = useRef<AuthOperationError | null>(null);
@@ -289,36 +297,49 @@ export function AuthProvider({ children, authPort }: { children: ReactNode; auth
     [invalidateSessionWork, port, setCurrentOperationError],
   );
 
-  const logout = useCallback((): Promise<void> => {
+  const logout = useCallback((): Promise<AuthLogoutResult> => {
     const inFlight = logoutPromiseRef.current;
     if (inFlight && logoutEpochRef.current === sessionEpochRef.current) return inFlight;
 
     const logoutEpoch = invalidateSessionWork();
     logoutEpochRef.current = logoutEpoch;
-    if (mountedRef.current) dispatch({ type: 'logout-anonymous' });
+    if (mountedRef.current) {
+      setServerSessionUnconfirmed(false);
+      dispatch({ type: 'logout-anonymous' });
+    }
 
-    let portLogout: Promise<void>;
+    let portLogout: Promise<AuthLogoutResult>;
     try {
       portLogout = port.logout();
     } catch (error) {
       portLogout = Promise.reject(error);
     }
 
-    const promise = Promise.resolve(portLogout)
-      .catch(() => {
+    const promise: Promise<AuthLogoutResult> = Promise.resolve(portLogout)
+      .catch((): AuthLogoutResult => {
         // Logout is fail-closed locally even when the transport is unavailable.
+        return { status: 'local_only' };
       })
-      .then(() => {
+      .then((result) => {
+        // Kept even if a newer sign-in started: the leftover server session is the same one.
+        if (result.status === 'local_only' && mountedRef.current) {
+          setServerSessionUnconfirmed(true);
+        }
         if (mountedRef.current && logoutEpoch === sessionEpochRef.current) {
           recoveryAttemptRef.current = 0;
           setCurrentOperationError(null);
           dispatch({ type: 'logout-anonymous' });
         }
         if (logoutPromiseRef.current === promise) logoutPromiseRef.current = null;
+        return result;
       });
     logoutPromiseRef.current = promise;
     return promise;
   }, [invalidateSessionWork, port, setCurrentOperationError]);
+
+  const dismissServerSessionNotice = useCallback(() => {
+    setServerSessionUnconfirmed(false);
+  }, []);
 
   const reportFailure = useCallback(
     (failure: AuthFailure, retry?: () => void | Promise<void>): void => {
@@ -391,6 +412,8 @@ export function AuthProvider({ children, authPort }: { children: ReactNode; auth
       isSessionCurrent,
       failClosedSession,
       operationError,
+      serverSessionUnconfirmed,
+      dismissServerSessionNotice,
       login,
       signup,
       logout,
@@ -405,9 +428,11 @@ export function AuthProvider({ children, authPort }: { children: ReactNode; auth
       isSessionCurrent,
       sessionRevision,
       clearOperationError,
+      dismissServerSessionNotice,
       login,
       logout,
       operationError,
+      serverSessionUnconfirmed,
       reportFailure,
       retryOperation,
       runBootstrap,

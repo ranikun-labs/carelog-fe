@@ -4,7 +4,9 @@ test('public routes and locale switch', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL('/ko');
   await expect(page.locator('h1')).toHaveCount(1);
-  await page.getByRole('link', { name: '기능 보기' }).click();
+  // 홈에는 hero와 하단 섹션에 같은 문구의 링크가 있어 hero(h1을 가진 section)로 한정한다.
+  const hero = page.locator('section').filter({ has: page.locator('h1') });
+  await hero.getByRole('link', { name: '기능 보기', exact: true }).click();
   await expect(page).toHaveURL('/ko/features');
   await page.getByRole('link', { name: '언어 변경' }).click();
   await expect(page).toHaveURL('/en');
@@ -206,5 +208,5 @@ for (const { scenarioName, customerName, expectedTimelineLabels } of customerSce
 
 test('unknown customer id renders the app not-found surface', async ({ page }) => {
   await page.goto('/app/customers/does-not-exist');
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible();
 });

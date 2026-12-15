@@ -61,7 +61,7 @@ it('shows a confirmed new event as partial when the first read and refresh fail'
   fireEvent.click(document.querySelector<HTMLButtonElement>('[data-event-form-submit]')!);
   await waitFor(() => expect(port.create).toHaveBeenCalledTimes(1));
   expect(
-    await screen.findByText('전체 일정을 불러오지 못해 확인된 일정만 표시합니다.'),
+    await screen.findByText('전체 일정을 불러오지 못해 확인된 일정만 표시해요.'),
   ).toBeVisible();
   expect(screen.getByRole('link', { name: '일정 상세 열기: 생성된 연락' })).toBeVisible();
   expect(document.querySelector('[data-customer-history]')).toBeNull();
@@ -207,7 +207,7 @@ it.each([false, true])(
     const add = screen.getByRole('button', { name: '일정 추가' });
     if (moved) add.focus();
     finishRetry([]);
-    await screen.findByText('일정을 다시 불러왔습니다.');
+    await screen.findByText('일정을 다시 불러왔어요.');
     if (moved) expect(add).toHaveFocus();
     else expect(loadingStatus()).toHaveFocus();
   },

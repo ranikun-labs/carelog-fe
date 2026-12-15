@@ -17,7 +17,10 @@ export function createUnavailableAuthPort(): AuthPort {
     async signup() {
       return { ok: false, failure: UNAVAILABLE_FAILURE } as const;
     },
-    async logout() {},
+    async logout() {
+      // Nothing was ever established, so there is no server session to end.
+      return { status: 'revoked' } as const;
+    },
     async recoverSession() {
       return { ok: false, failure: UNAVAILABLE_FAILURE } as const;
     },

@@ -61,9 +61,10 @@ Rules that tests enforce (`src/styles/contrast.test.ts`, `globals.test.ts`):
 
 - Text and status pairs are at least 4.5:1 in Light and Dark; control outlines and the focus ring at least 3:1.
 - **Text on a `brand-subtle` surface must be `brand-deep`.** Teal strong on subtle is 4.46:1 (below 4.5).
-- Dark `on-strong` (`#0b1220`, 7.63:1 on Teal strong) and Dark `brand-border` (`#2a6b65`) are
-  **proposals (unconfirmed)**; the first is guarded at 4.5:1 or more.
-- Dark mode is exposed in Account > Display mode (System / Light / Dark; Owner approval G2). Default follows the system setting; the choice is stored only in this browser's `localStorage` (`carelog.theme`), never sent to a server. An inline script in `index.html` applies it before first paint; `color-scheme` and `theme-color` are kept in sync. Dark `on-strong` stays a proposal (D-2).
+- Carelog Teal is Owner-confirmed (2026-12-09, RPL-63). Dark `on-strong` (`#0b1220`) is confirmed:
+  7.63:1 on Dark Teal strong `#3cb7ab`; never on Light strong `#007974` (3.55:1); white text on
+  `#3cb7ab` is forbidden (2.46:1). Dark `brand-border` (`#2a6b65`) remains a **proposal (unconfirmed)**.
+- Dark mode is exposed in Account > Display mode (System / Light / Dark; Owner approval G2). Default follows the system setting; the choice is stored only in this browser's `localStorage` (`carelog.theme`), never sent to a server. An inline script in `index.html` applies it before first paint; `color-scheme` and `theme-color` are kept in sync. Dark `on-strong` is Owner-confirmed (2026-12-09).
 
 Open items (not decided here):
 

@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 
@@ -22,7 +23,7 @@ import {
 } from '@/constants/routes';
 import type { AssistantNavigationState } from '@/assistant/assistantTypes';
 import type { CustomerEvent, CustomerEventEdit } from '@/domain/customerEvent';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { useTranslation } from '@/i18n/I18nContext';
 import { AppNotFoundPage } from '@/pages/AppNotFoundPage';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
@@ -55,6 +56,7 @@ export function EventDetailPage({
   onCancelEvent,
   onOccurEvent,
 }: EventDetailPageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { eventId: routeEventId = '' } = useParams();
   const eventId = eventIdProp ?? routeEventId;
   const { t } = useTranslation();
@@ -136,7 +138,7 @@ export function EventDetailPage({
           ? customerStore.error
           : undefined;
     if (failure) {
-      return <ErrorState className="p-6" title={t(getCarelogMessageKey(failure))} />;
+      return <ErrorState className="p-6" title={t(getCarelogLoadMessageKey(failure))} />;
     }
     if (eventStore?.remoteReadsEnabled && eventStore.scheduleLoadState !== 'error') {
       return (
@@ -256,7 +258,7 @@ export function EventDetailPage({
       />
       <div
         ref={scrollSurfaceRef}
-        data-scroll-surface
+        data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
         data-root-scroll-surface="event-detail"
         className="flex-1 overflow-y-auto p-4 md:p-6"
       >

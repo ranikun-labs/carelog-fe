@@ -30,6 +30,7 @@ import {
 } from '@/constants/routes';
 import {
   AdaptiveHostProvider,
+  PrimaryScrollPaneProvider,
   type AdaptiveSurfacePolicy,
   type AdaptiveHostContextValue,
   type AdaptiveMode,
@@ -38,6 +39,7 @@ import {
   type SelectEventOptions,
   readAdaptiveNavigationState,
 } from '@/components/layout/adaptiveHostContext';
+import { RouteEnterMotion } from '@/components/layout/RouteEnterMotion';
 import { cn } from '@/lib/utils';
 import { useEventCreateActivation } from '@/state/EventCreateActivationContext';
 
@@ -421,6 +423,7 @@ export function AdaptiveHost() {
   const metrics = useViewportMetrics(hostRef, captureFocusedEventTarget);
   const [rootState, setRootState] = useState<AdaptiveRootState>(INITIAL_ROOT_STATE);
   const [isCoVisible, setIsCoVisible] = useState(false);
+  const [secondaryHasScrollSurface, setSecondaryHasScrollSurface] = useState(false);
   const masterPaneRef = useRef<HTMLElement>(null);
   const secondaryPaneRef = useRef<HTMLElement>(null);
   const routeInfo = useMemo(
@@ -749,6 +752,12 @@ export function AdaptiveHost() {
         hasSecondaryMajorSurface(masterPaneRef.current) &&
         hasSecondaryMajorSurface(secondaryPaneRef.current);
       setIsCoVisible((current) => (current === next ? current : next));
+      const hasScrollSurface = Boolean(
+        secondaryPaneRef.current?.querySelector('[data-scroll-surface]'),
+      );
+      setSecondaryHasScrollSurface((current) =>
+        current === hasScrollSurface ? current : hasScrollSurface,
+      );
     };
 
     updateCoVisibility();
@@ -792,7 +801,9 @@ export function AdaptiveHost() {
           aria-label="주요 화면"
           className="h-full min-h-0 min-w-0 overflow-hidden"
         >
-          {children}
+          <RouteEnterMotion key={routeInfo.kind} isTabRoot={isTabRootKind(routeInfo.kind)}>
+            {children}
+          </RouteEnterMotion>
         </section>
       </div>
     ) : (
@@ -811,18 +822,27 @@ export function AdaptiveHost() {
             hasSecondary && 'border-r',
           )}
         >
-          {/* 일정 화면은 두 화면에서 항상 같은 자리(직접 렌더)에 둔다. Outlet으로 바꾸면 저장 뒤 재마운트되어 알림이 사라진다. */}
-          {twoPaneRoot === 'schedule' && routeInfo.kind === 'schedule' ? (
-            <SchedulePage />
-          ) : routeInfo.kind === 'schedule' || routeInfo.kind === 'customers' ? (
-            children
-          ) : routeInfo.kind === 'assistant' && navigationState.assistant ? (
-            <AssistantReturnSurface navigation={navigationState.assistant} />
-          ) : twoPaneRoot === 'schedule' ? (
-            <SchedulePage />
-          ) : (
-            <CustomersPage />
-          )}
+          <PrimaryScrollPaneProvider value={!hasSecondary || !secondaryHasScrollSurface}>
+            {/* 탭(일정·고객)이 바뀔 때만 주 목록 칸을 fade한다. key가 탭 루트라서 목록→상세 이동에는 다시 마운트되지 않는다. */}
+            <RouteEnterMotion
+              key={twoPaneRoot ?? 'single'}
+              isTabRoot={isTabRootKind(routeInfo.kind)}
+              fadeOnly
+            >
+              {/* 일정 화면은 두 화면에서 항상 같은 자리(직접 렌더)에 둔다. Outlet으로 바꾸면 저장 뒤 재마운트되어 알림이 사라진다. */}
+              {twoPaneRoot === 'schedule' && routeInfo.kind === 'schedule' ? (
+                <SchedulePage />
+              ) : routeInfo.kind === 'schedule' || routeInfo.kind === 'customers' ? (
+                children
+              ) : routeInfo.kind === 'assistant' && navigationState.assistant ? (
+                <AssistantReturnSurface navigation={navigationState.assistant} />
+              ) : twoPaneRoot === 'schedule' ? (
+                <SchedulePage />
+              ) : (
+                <CustomersPage />
+              )}
+            </RouteEnterMotion>
+          </PrimaryScrollPaneProvider>
         </section>
         {hasSecondary ? (
           <section
@@ -831,7 +851,10 @@ export function AdaptiveHost() {
             aria-label="선택한 상세"
             className="min-h-0 min-w-0 overflow-hidden"
           >
-            {children}
+            {/* 넓은 화면에서는 상세 칸 안만 움직인다. 주 목록 칸(master)은 움직이지 않는다. */}
+            <RouteEnterMotion key={routeInfo.kind} isTabRoot={isTabRootKind(routeInfo.kind)}>
+              {children}
+            </RouteEnterMotion>
           </section>
         ) : null}
       </div>
@@ -856,6 +879,11 @@ export function AdaptiveHost() {
       </div>
     </AdaptiveHostProvider>
   );
+}
+
+/** 하단 탭의 루트 화면(일정·고객). 여기로 들어올 때만 탭 fade를 쓴다. */
+function isTabRootKind(kind: RouteKind): boolean {
+  return kind === 'schedule' || kind === 'customers';
 }
 
 function hasSecondaryMajorSurface(

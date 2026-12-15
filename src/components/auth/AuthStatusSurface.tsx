@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { useOptionalAuth } from '@/auth/AuthProvider';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { AUTH_ERROR_KIND, type AuthErrorKind, type AuthFailure } from '@/auth/authTypes';
 import { buildPublicHomePath } from '@/constants/routes';
@@ -113,6 +114,32 @@ export function AuthRecoveryBanner() {
     >
       <p className="text-sm font-bold">{t('auth.recovery.title')}</p>
       <p className="text-text-secondary text-sm">{t('auth.recovery.description')}</p>
+    </section>
+  );
+}
+
+/**
+ * Non-blocking: the user is already signed out here. It only tells them the
+ * server-side session may still exist, and how to end it.
+ */
+export function LogoutServerSessionNotice() {
+  const { t } = useTranslation();
+  const auth = useOptionalAuth();
+  if (!auth?.serverSessionUnconfirmed) return null;
+  return (
+    <section
+      data-logout-server-session-notice
+      role="status"
+      aria-live="polite"
+      className="border-warning bg-warning-bg text-text-primary mb-4 grid gap-2 rounded-lg border px-4 py-3 sm:flex sm:items-center sm:gap-4"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{t('auth.logoutNotice.title')}</p>
+        <p className="text-text-secondary mt-0.5 text-sm">{t('auth.logoutNotice.description')}</p>
+      </div>
+      <Button type="button" size="sm" variant="ghost" onClick={auth.dismissServerSessionNotice}>
+        {t('auth.operation.dismiss')}
+      </Button>
     </section>
   );
 }

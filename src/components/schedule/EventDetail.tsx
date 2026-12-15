@@ -3,7 +3,10 @@ import { Link } from 'react-router';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import {
+  getCarelogCancelMessageKey,
+  getCarelogMessageKey,
+} from '@/integrations/carelog/errorMapping';
 import { useOptionalSaveSession } from '@/state/saveSessionContext';
 import {
   EventForm,
@@ -138,7 +141,7 @@ export function EventDetail({
     try {
       await onCancelEvent();
     } catch (error: unknown) {
-      setActionError(t(getCarelogMessageKey(error)));
+      setActionError(t(getCarelogCancelMessageKey(error)));
     } finally {
       cancelLockRef.current = false;
       setIsActionPending(false);
@@ -157,7 +160,7 @@ export function EventDetail({
       {/* Key Block: 상태 + 시각. 이 화면에서 가장 먼저 읽혀야 하는 "언제, 어떤 상태"다. */}
       <section
         data-event-key
-        className="bg-inset rounded-card relative flex flex-col gap-3 py-4 pr-4 pl-5"
+        className="bg-card rounded-card relative flex flex-col gap-3 py-4 pr-4 pl-5"
       >
         <span
           aria-hidden="true"
@@ -200,7 +203,7 @@ export function EventDetail({
       </section>
 
       {event.note ? (
-        <section className="bg-inset rounded-card p-4">
+        <section className="bg-card rounded-card p-4">
           <h2 className="type-label text-text-secondary">{t('eventDetail.memo')}</h2>
           <p className="type-reading text-foreground mt-1 wrap-anywhere break-keep whitespace-pre-line">
             {event.note}
@@ -208,7 +211,7 @@ export function EventDetail({
         </section>
       ) : null}
 
-      <section className="bg-inset rounded-card px-4">
+      <section className="bg-card rounded-card px-4">
         <dl>
           <div className="flex items-center justify-between gap-4 py-1">
             <dt className="type-supporting text-text-secondary shrink-0">
@@ -312,7 +315,7 @@ export function EventDetail({
       {isConfirmingCancel && event.status === 'PLANNED' && onCancelEvent ? (
         <section
           data-event-cancel-confirmation
-          className="bg-inset rounded-card flex flex-col gap-3 p-4"
+          className="bg-card rounded-card flex flex-col gap-3 p-4"
         >
           <h2 className="type-content-title text-foreground">
             {t('eventDetail.cancelConfirmTitle')}
@@ -355,7 +358,7 @@ export function EventDetail({
       {isConfirmingOccurrence && event.status === 'PLANNED' && onOccurEvent ? (
         <section
           data-event-occurrence-confirmation
-          className="bg-inset rounded-card flex flex-col gap-3 p-4"
+          className="bg-card rounded-card flex flex-col gap-3 p-4"
         >
           <h2 className="type-content-title text-foreground">
             {t('eventDetail.confirmOccurrence')}

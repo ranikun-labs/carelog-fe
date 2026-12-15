@@ -10,6 +10,7 @@ import { readTestInitialization } from '@/app/testBootstrap';
 import { LeaveGuardDataRouterScope } from '@/components/common/LeaveGuard';
 import { shouldHydrate } from '@/prerender/shouldHydrate';
 import { getProductionCarelogAuthRuntime } from '@/integrations/carelog/productionAuthRuntime';
+import { observeRootTextScale } from '@/theme/rootTextScale';
 import '@/styles/globals.css';
 
 const rootElement = document.getElementById('root')!;
@@ -67,4 +68,5 @@ async function startApplication() {
   else createRoot(rootElement).render(tree);
 }
 
+observeRootTextScale();
 void startApplication();

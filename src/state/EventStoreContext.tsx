@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import type { CustomerEvent, CustomerEventEdit } from '@/domain/customerEvent';
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import { classifyCarelogError } from '@/integrations/carelog/errorMapping';
 import { createInMemoryCustomerEventPort } from '@/integrations/carelog/inMemoryPorts';
 import {
@@ -70,7 +71,10 @@ export interface EventStoreValue {
   loadSchedule: (range: CarelogTimeRange) => Promise<void>;
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
   loadEvent: (eventId: string) => Promise<CustomerEvent>;
-  createEvent: (input: EventCreationInput) => Promise<CustomerEvent>;
+  createEvent: (
+    input: EventCreationInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerEvent>;
   editEvent: (eventId: string, changes: CustomerEventEdit) => Promise<CustomerEvent>;
   cancelEvent: (eventId: string) => Promise<CustomerEvent>;
   occurEvent: (eventId: string, occurredAt?: string) => Promise<CustomerEvent>;
@@ -157,6 +161,17 @@ export function EventStoreProvider({
       setError(nextError);
       setErrorCode(classifyCarelogError(nextError));
       onFailure?.(nextError);
+    },
+    [onFailure],
+  );
+
+  // 저장 1건 실패는 폼 안 안내로만 보여 준다. 전역 인증 실패 표면은 세션 만료(401)에만 넘긴다.
+  const recordMutationError = useCallback(
+    (nextError: unknown) => {
+      const code = classifyCarelogError(nextError);
+      setError(nextError);
+      setErrorCode(code);
+      if (code === 'UNAUTHORIZED') onFailure?.(nextError);
     },
     [onFailure],
   );
@@ -346,18 +361,18 @@ export function EventStoreProvider({
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The event operation session changed.', 'AbortError');
         }
-        recordError(nextError);
+        recordMutationError(nextError);
         throw nextError;
       } finally {
         if (mountedRef.current) setMutationPending(false);
       }
     },
-    [isSessionOwner, recordError, requireSessionOwner],
+    [isSessionOwner, recordMutationError, requireSessionOwner],
   );
 
   const createEvent = useCallback(
-    async (input: EventCreationInput) => {
-      const created = await runMutation(() => port.create(input));
+    async (input: EventCreationInput, options?: IdempotentCreateOptions) => {
+      const created = await runMutation(() => port.create(input, options));
       savedNoticeSeqRef.current += 1;
       const seq = savedNoticeSeqRef.current;
       setSavedNotice({

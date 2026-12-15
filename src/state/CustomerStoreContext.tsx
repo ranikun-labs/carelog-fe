@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import type { IdempotentCreateOptions } from '@/integrations/carelog/idempotency';
 import { classifyCarelogError } from '@/integrations/carelog/errorMapping';
 import { createInMemoryCustomerPort } from '@/integrations/carelog/inMemoryPorts';
 import type { CustomerRecord } from '@/types/customer';
@@ -32,7 +33,10 @@ export interface CustomerStoreValue {
   getCustomer: (customerId: string) => CustomerRecord | undefined;
   refresh: () => Promise<void>;
   loadCustomer: (customerId: string) => Promise<CustomerRecord>;
-  createCustomer: (input: CustomerCreateInput) => Promise<CustomerRecord>;
+  createCustomer: (
+    input: CustomerCreateInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerRecord>;
   editCustomer: (customerId: string, changes: CustomerEditInput) => Promise<CustomerRecord>;
   loadState: CustomerLoadState;
   detailLoadState: CustomerLoadState;
@@ -110,6 +114,17 @@ export function CustomerStoreProvider({
     [onFailure],
   );
 
+  // 저장 1건 실패는 폼 안 안내로만 보여 준다. 전역 인증 실패 표면은 세션 만료(401)에만 넘긴다.
+  const recordMutationError = useCallback(
+    (nextError: unknown) => {
+      const code = classifyCarelogError(nextError);
+      setError(nextError);
+      setErrorCode(code);
+      if (code === 'UNAUTHORIZED') onFailure?.(nextError);
+    },
+    [onFailure],
+  );
+
   const getCustomer = useCallback(
     (customerId: string) => state.customers.find((customer) => customer.id === customerId),
     [state.customers],
@@ -168,7 +183,7 @@ export function CustomerStoreProvider({
   }, [initialCustomers, refresh, remoteReadsEnabled]);
 
   const createCustomer = useCallback(
-    async (input: CustomerCreateInput) => {
+    async (input: CustomerCreateInput, options?: IdempotentCreateOptions) => {
       requireSessionOwner();
       setMutationPending(true);
       setError(null);
@@ -181,7 +196,7 @@ export function CustomerStoreProvider({
           dispatch({ type: 'create', customer });
           return customer;
         }
-        const customer = await port.create(input);
+        const customer = await port.create(input, options);
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The customer operation session changed.', 'AbortError');
         }
@@ -192,13 +207,20 @@ export function CustomerStoreProvider({
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The customer operation session changed.', 'AbortError');
         }
-        recordError(nextError);
+        recordMutationError(nextError);
         throw nextError;
       } finally {
         if (mountedRef.current) setMutationPending(false);
       }
     },
-    [isExplicitPort, isSessionOwner, port, recordError, requireSessionOwner, state.customers],
+    [
+      isExplicitPort,
+      isSessionOwner,
+      port,
+      recordMutationError,
+      requireSessionOwner,
+      state.customers,
+    ],
   );
 
   const loadCustomer = useCallback(
@@ -259,13 +281,13 @@ export function CustomerStoreProvider({
         if (!mountedRef.current || !isSessionOwner()) {
           throw new DOMException('The customer operation session changed.', 'AbortError');
         }
-        recordError(nextError);
+        recordMutationError(nextError);
         throw nextError;
       } finally {
         if (mountedRef.current) setMutationPending(false);
       }
     },
-    [isSessionOwner, port, recordError, requireSessionOwner, state.customers],
+    [isSessionOwner, port, recordMutationError, requireSessionOwner, state.customers],
   );
 
   const clearError = useCallback(() => {

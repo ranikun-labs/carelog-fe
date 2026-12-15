@@ -11,6 +11,10 @@ import {
   toCustomerEventCreateBody,
   toCustomerEventPatchBody,
 } from '@/integrations/carelog/mappers';
+import {
+  postWithIdempotencyKey,
+  type IdempotentCreateOptions,
+} from '@/integrations/carelog/idempotency';
 import type { CarelogTimeRange } from '@/integrations/carelog/timeRange';
 
 const EVENTS_PATH = '/api/v1/customer-events';
@@ -29,7 +33,10 @@ export interface CustomerEventListQuery {
 export interface CustomerEventPort {
   list: (query: CustomerEventListQuery) => Promise<readonly CustomerEvent[]>;
   get: (eventId: string) => Promise<CustomerEvent>;
-  create: (input: CustomerEventCreationInput) => Promise<CustomerEvent>;
+  create: (
+    input: CustomerEventCreationInput,
+    options?: IdempotentCreateOptions,
+  ) => Promise<CustomerEvent>;
   edit: (current: CustomerEvent, changes: CustomerEventEdit) => Promise<CustomerEvent>;
   occur: (eventId: string, occurredAt: string) => Promise<CustomerEvent>;
   cancel: (eventId: string) => Promise<CustomerEvent>;
@@ -57,9 +64,14 @@ export function createCarelogCustomerEventPort(client: CarelogHttpClient): Custo
       return mapCustomerEventResponse(await client.get<unknown>(eventPath(eventId)));
     },
 
-    async create(input) {
+    async create(input, options) {
       return mapCustomerEventResponse(
-        await client.post<unknown>(EVENTS_PATH, toCustomerEventCreateBody(input)),
+        await postWithIdempotencyKey<unknown>(
+          client,
+          EVENTS_PATH,
+          toCustomerEventCreateBody(input),
+          options,
+        ),
       );
     },
 

@@ -4,6 +4,7 @@ import {
   type AuthCommandResult,
   type AuthErrorKind,
   type AuthFailure,
+  type AuthLogoutResult,
   type AuthPort,
   type InMemoryAuthAdapterOptions,
   type InMemoryAuthCommandOutcome,
@@ -60,6 +61,7 @@ export function createInMemoryAuthPort(options: InMemoryAuthAdapterOptions = {})
   const loginOutcome = options.login ?? 'success';
   const signupOutcome = options.signup ?? 'success';
   const recoveryOutcome = options.recovery ?? 'success';
+  const logoutOutcome = options.logout ?? 'revoked';
   let authenticated = bootstrapMode === 'authenticated';
   let bootstrapAttemptCount = 0;
   let recoveryAttemptCount = 0;
@@ -100,10 +102,11 @@ export function createInMemoryAuthPort(options: InMemoryAuthAdapterOptions = {})
       if (result.ok) authenticated = true;
       return result;
     },
-    async logout(): Promise<void> {
+    async logout(): Promise<AuthLogoutResult> {
       logoutAttemptCount += 1;
       await waitForTestDelay(options.logoutDelayMs);
       authenticated = false;
+      return { status: logoutOutcome };
     },
     async recoverSession(): Promise<AuthCommandResult> {
       recoveryAttemptCount += 1;

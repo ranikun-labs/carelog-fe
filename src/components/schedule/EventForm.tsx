@@ -72,6 +72,18 @@ interface EventFormProps {
   getNow?: () => Date;
 }
 
+/** 요소가 가장 가까운 스크롤(또는 잘라내는) 조상 안에서 완전히 보이는지. 조상이 없으면 창 기준. */
+function isFullyVisible(element: HTMLElement): boolean {
+  let scroller = element.parentElement;
+  while (scroller && getComputedStyle(scroller).overflowY === 'visible') {
+    scroller = scroller.parentElement;
+  }
+  const box = element.getBoundingClientRect();
+  if (!scroller) return box.top >= 0 && box.bottom <= window.innerHeight;
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+  return box.top >= top && box.bottom <= top + scroller.clientHeight;
+}
+
 export function EventForm({
   mode,
   customerName,
@@ -124,6 +136,16 @@ export function EventForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const recordError = saveRecord?.status === 'failed' ? saveRecord.message : null;
   const displayedError = error ?? recordError;
+  // 실패 문구는 폼 아래쪽에 생기는데, 상단 배너가 뜨면 스크롤 영역이 줄어 보이지 않는 곳에 놓일 수 있다.
+  // 새 문구가 생기면 스크롤 영역 안에서 보이는 자리로 가져온다.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const notice = errorRef.current;
+    if (!displayedError || !notice) return;
+    // 알림이 이미 보이면 아무것도 하지 않는다. 안 보이면 한 번만 스크롤해 보이게 한다. 알림 위치와 입력칸 포커스는 바꾸지 않는다.
+    // 좁은 화면(393x320)에서 입력칸과 알림이 함께 들어가지 않으면 알림을 우선한다(입력칸은 밀려 나갈 수 있다).
+    if (!isFullyVisible(notice)) notice.scrollIntoView({ block: 'nearest' });
+  }, [displayedError]);
   const remoteSaving = Boolean(session && saveKey && session.isSaving(saveKey));
   const saving = isSubmitting || remoteSaving;
   const submitLockRef = useRef(false);
@@ -330,7 +352,7 @@ export function EventForm({
                     'rounded-control type-body flex min-h-11 cursor-pointer items-center gap-2 px-3 font-semibold',
                     'has-[:disabled]:cursor-default has-[:disabled]:opacity-50',
                     status === value
-                      ? 'bg-brand-subtle text-brand-deep'
+                      ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
                       : 'bg-control text-foreground',
                   )}
                 >
@@ -421,9 +443,12 @@ export function EventForm({
         </div>
 
         {displayedError ? (
-          <Notice tone="danger" className="mt-4" data-event-form-error>
-            {displayedError}
-          </Notice>
+          <div ref={errorRef} className="event-form-notice-fade-in mt-4">
+            {/* 상단 오류 배너로 스크롤 영역이 줄어도 여러 줄 안내 전체가 들어가도록 세로 여백을 줄인다. */}
+            <Notice tone="danger" data-event-form-error className="py-3">
+              {displayedError}
+            </Notice>
+          </div>
         ) : null}
 
         <div

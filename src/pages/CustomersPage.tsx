@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
@@ -12,11 +13,12 @@ import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { buildAppCustomerCreatePath } from '@/constants/routes';
 import { useTranslation } from '@/i18n/I18nContext';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
-import { cn } from '@/lib/utils';
+import { cn } from '@ranikun-labs/react-ui';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 
 export function CustomersPage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const adaptiveHost = useOptionalAdaptiveHost();
   const customerStore = useCustomerStore();
@@ -44,7 +46,7 @@ export function CustomersPage() {
       ref={scrollSurfaceRef}
       majorSurface="customer-list"
       data-customers-page
-      data-scroll-surface
+      data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
       data-root-scroll-surface="customers-list"
       className="h-full min-h-full overflow-y-auto p-4 pt-8 md:p-6 md:pt-10"
     >
@@ -76,7 +78,7 @@ export function CustomersPage() {
             className="mt-6"
             title={
               customerStore.error
-                ? t(getCarelogMessageKey(customerStore.error))
+                ? t(getCarelogLoadMessageKey(customerStore.error))
                 : t('carelog.unknown')
             }
             action={

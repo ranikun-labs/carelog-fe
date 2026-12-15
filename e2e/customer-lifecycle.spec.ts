@@ -37,7 +37,7 @@ test('first-use creates a customer, resolves detail, and continues into the exis
 
   await expect(page.getByRole('heading', { name: '첫 E2E 고객' })).toBeVisible();
   await expect(page.getByTestId('customer-memo-copy')).toHaveText('첫 명시 메모');
-  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toHaveCount(0);
 
   await expect(page.locator('[data-add-event]')).toBeEnabled();
   await page.locator('[data-add-event]').click();
@@ -211,7 +211,7 @@ test('Schedule Customer=0 offers the first-customer entry without using the even
   await page.goto('/app/schedule');
 
   await expect(page.getByText('먼저 고객을 추가해 주세요')).toBeVisible();
-  await expect(page.getByText('아직 일정이 없습니다')).toHaveCount(0);
+  await expect(page.getByText('아직 일정이 없어요')).toHaveCount(0);
   await expect(page.locator('[data-schedule-first-customer-cta]')).toHaveAttribute(
     'href',
     '/app/customers/new',

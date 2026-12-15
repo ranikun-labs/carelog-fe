@@ -9,11 +9,20 @@ import '@testing-library/jest-dom/vitest';
  * `vi.stubGlobal('navigator', ...)`로 재정의하면 이 기본값은 그 테스트 범위 안에서
  * 덮어써진다.
  */
-Object.defineProperty(window.navigator, 'language', {
-  value: 'ko-KR',
-  configurable: true,
-});
-Object.defineProperty(window.navigator, 'languages', {
-  value: ['ko-KR'],
-  configurable: true,
-});
+// Node-environment suites (for example the DEV edge Worker) have no window.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window.navigator, 'language', {
+    value: 'ko-KR',
+    configurable: true,
+  });
+  Object.defineProperty(window.navigator, 'languages', {
+    value: ['ko-KR'],
+    configurable: true,
+  });
+}
+
+// jsdom does not implement layout-driven scrolling. Components call scrollIntoView to bring a
+// notice into view; the real placement is covered by e2e/rpl-254-overlay-occlusion.spec.ts.
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => undefined;
+}

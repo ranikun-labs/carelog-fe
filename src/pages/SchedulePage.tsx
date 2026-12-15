@@ -1,3 +1,4 @@
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -28,7 +29,7 @@ import {
   buildAppEventDetailPath,
 } from '@/constants/routes';
 import type { CustomerEvent } from '@/domain/customerEvent';
-import { getCarelogMessageKey } from '@/integrations/carelog/errorMapping';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { buildVisibleScheduleRange } from '@/integrations/carelog/timeRange';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,8 @@ import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useOptionalEventCreateActivation } from '@/state/EventCreateActivationContext';
 import { useOptionalEventStore } from '@/state/EventStoreContext';
 import type { ScheduleCustomer } from '@/types/customer';
+
+const MAX_POST_SAVE_SCROLL_ATTEMPTS = 20;
 
 export type ScheduleLoadState = 'ready' | 'loading' | 'error';
 
@@ -72,6 +75,7 @@ export function SchedulePage({
   loadState,
   onRetry,
 }: SchedulePageProps) {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -177,8 +181,10 @@ export function SchedulePage({
     if (!element || typeof element.scrollIntoView !== 'function') return;
 
     const isInitialAnchor = !didInitialAnchor.current;
+    const isPostSaveJump = Boolean(targetEventId) && didInitialAnchor.current;
     element.scrollIntoView({
-      behavior: targetEventId && didInitialAnchor.current ? 'smooth' : 'auto',
+      // smooth로 하면 스크롤 도중 레이아웃(scrollHeight)이 바뀌어 중단되고 재시도도 없다.
+      behavior: 'auto',
       block: targetEventId || !didInitialAnchor.current ? 'center' : 'start',
     });
     if (isInitialAnchor) {
@@ -188,9 +194,33 @@ export function SchedulePage({
         at: performance.now(),
       };
     }
-    pendingAgendaTargetId.current = null;
     didInitialAnchor.current = true;
-    shouldScrollToSelection.current = false;
+
+    if (!isPostSaveJump) {
+      pendingAgendaTargetId.current = null;
+      shouldScrollToSelection.current = false;
+      return;
+    }
+
+    // 저장 직후 점프는 행이 스크롤 영역 안에 들어온 것을 확인한 뒤에만 목표를 지운다.
+    // 레이아웃이 자리 잡는 몇 프레임 동안 어긋나면 같은 목표로 다시 맞춘다.
+    let attempts = 0;
+    let frame = 0;
+    const settle = () => {
+      const surfaceRect = scrollSurface.getBoundingClientRect();
+      const rowRect = element.getBoundingClientRect();
+      const isInside = rowRect.top >= surfaceRect.top && rowRect.bottom <= surfaceRect.bottom;
+      if (isInside || attempts >= MAX_POST_SAVE_SCROLL_ATTEMPTS) {
+        pendingAgendaTargetId.current = null;
+        shouldScrollToSelection.current = false;
+        return;
+      }
+      attempts += 1;
+      element.scrollIntoView({ behavior: 'auto', block: 'center' });
+      frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
+    return () => cancelAnimationFrame(frame);
   }, [
     effectiveLoadState,
     selectedDateKey,
@@ -299,7 +329,7 @@ export function SchedulePage({
   // 같은 화면에서 새 목표 이동(저장 뒤 등)을 처리한다. 마운트 시점 초기값만 보면 재마운트가 없을 때 대상을 놓친다.
   // 처리한 location.key는 기록해 같은 이동을 다시 처리하지 않는다(사용자의 수동 스크롤을 빼앗지 않음).
   // 요청 생명주기: 예약(effect) → 실행(프레임 콜백, 여기서만 완료 표시) → 취소(cleanup, 완료 표시 없음 → 재예약 가능).
-  // 새 이동(location.key 변경)이 오면 이전 예약은 cleanup으로 취소되어 마지막 목표가 이긴다.
+  // 새 이동(location.key 변경)이 오면 이전 예약은 cleanup으로 취소되어 마지막 이동이 이긴다.
   const handledNavigationKeyRef = useRef(location.key);
   useEffect(() => {
     if (handledNavigationKeyRef.current === location.key) return;
@@ -362,7 +392,7 @@ export function SchedulePage({
       ref={scrollSurfaceRef}
       majorSurface="schedule"
       data-schedule-page
-      data-scroll-surface
+      data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
       data-root-scroll-surface="schedule"
       className="h-full min-h-full overflow-y-auto"
     >
@@ -378,7 +408,7 @@ export function SchedulePage({
         </header>
 
         {/* 고정 영역: "+ 일정"·정리 필요 안내·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
-        <div data-schedule-sticky className="bg-surface sticky top-0 z-20">
+        <div data-schedule-sticky className="bg-page sticky top-0 z-20">
           <div className="flex items-center gap-2 px-4 pt-2 md:px-6">
             {showOverdueCue ? (
               <OverdueCue count={overdueEvents.length} onSelect={jumpToLatestOverdue} />
@@ -404,8 +434,8 @@ export function SchedulePage({
             eventDateKeys={eventDateKeys}
             onSelect={selectDate}
           />
-          {/* 저장 알림도 고정 영역에 둔다. 새 일정으로 스크롤돼도 문장이 화면 안에 남는다. */}
-          <EventSavedNotice className="mx-4 mt-1 md:mx-6" />
+          {/* 저장 알림은 떠 있는 요소라 본문을 밀지 않는다(설계 §1.6). 목록 행 위치가 바뀌지 않는다. */}
+          <EventSavedNotice />
         </div>
 
         {effectiveLoadState === 'loading' ? (
@@ -416,7 +446,7 @@ export function SchedulePage({
             title={t('schedule.errorTitle')}
             description={
               eventStore?.error
-                ? t(getCarelogMessageKey(eventStore.error))
+                ? t(getCarelogLoadMessageKey(eventStore.error))
                 : t('schedule.errorDescription')
             }
             action={
@@ -430,7 +460,7 @@ export function SchedulePage({
             }
           />
         ) : hasNoCustomers ? (
-          <div className="bg-inset rounded-card mx-4 mt-4 md:mx-6">
+          <div className="bg-card rounded-card mx-4 mt-4 md:mx-6">
             <EmptyState
               title={t('schedule.emptyCustomersTitle')}
               description={t('schedule.emptyCustomersDescription')}
@@ -447,7 +477,7 @@ export function SchedulePage({
             />
           </div>
         ) : sourceEvents.length === 0 ? (
-          <div className="bg-inset rounded-card mx-4 mt-4 md:mx-6">
+          <div className="bg-card rounded-card mx-4 mt-4 md:mx-6">
             <EmptyState
               title={t('schedule.emptyTitle')}
               description={t('schedule.emptyDescription')}

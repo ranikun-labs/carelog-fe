@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { Link, Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { vi } from 'vitest';
@@ -37,6 +37,11 @@ const eventA: CustomerEvent = {
   scheduledAt: '2026-08-12T10:00:00+09:00',
   descriptor: '일정 A',
 };
+/**
+ * 폼 검증은 실제 시계로 과거 시각을 거부한다(EventForm의 getNow 기본값). 입력은 항상 미래여야 하므로
+ * 고정 날짜(2026-12-0x)를 쓰면 그 날짜가 지나는 순간 저장 테스트가 조용히 실패한다.
+ */
+const FUTURE_SCHEDULED_LOCAL = '2099-12-01T10:00';
 const eventB: CustomerEvent = {
   id: 'event-b',
   customerId: 'customer-a',
@@ -275,7 +280,7 @@ describe('save session acceptance (#53 Delta MAJOR-01)', () => {
         target: { value: '중복 일정' },
       });
       fireEvent.change(document.querySelector('[data-event-field="scheduledAt"]')!, {
-        target: { value: '2026-12-01T10:00' },
+        target: { value: FUTURE_SCHEDULED_LOCAL },
       });
       fireEvent.submit(document.querySelector('[data-event-form]')!);
       await flush();
@@ -318,7 +323,7 @@ describe('save session acceptance (#53 Delta MAJOR-01)', () => {
         target: { value: '떠날 일정' },
       });
       fireEvent.change(document.querySelector('[data-event-field="scheduledAt"]')!, {
-        target: { value: '2026-12-01T10:00' },
+        target: { value: FUTURE_SCHEDULED_LOCAL },
       });
       fireEvent.submit(document.querySelector('[data-event-form]')!);
       await flush();
@@ -339,7 +344,7 @@ describe('save session acceptance (#53 Delta MAJOR-01)', () => {
         target: { value: '새 방문 제목' },
       });
       fireEvent.change(document.querySelector('[data-event-field="scheduledAt"]')!, {
-        target: { value: '2026-12-02T10:00' },
+        target: { value: FUTURE_SCHEDULED_LOCAL },
       });
       // 떠난 방문의 늦은 응답이 도착한다.
       await act(async () => {
@@ -562,7 +567,7 @@ describe('regression pins for independent review findings (#53 HEAD 09a1df3)', (
       target: { value: '인라인 일정' },
     });
     fireEvent.change(document.querySelector('[data-event-field="scheduledAt"]')!, {
-      target: { value: '2026-12-03T10:00' },
+      target: { value: FUTURE_SCHEDULED_LOCAL },
     });
     fireEvent.submit(document.querySelector('[data-event-form]')!);
     await flush();
@@ -580,8 +585,8 @@ describe('regression pins for independent review findings (#53 HEAD 09a1df3)', (
     });
     await flush();
     await flush();
-    // 성공한 입력의 폼은 다시 열리지 않는다(재제출 경로 없음).
-    expect(document.querySelector('[data-event-form]')).toBeNull();
+    // 성공한 입력의 폼은 다시 열리지 않는다(재제출 경로 없음). 닫힘 애니메이션(200ms) 뒤 사라진다.
+    await waitFor(() => expect(document.querySelector('[data-event-form]')).toBeNull());
     expect(ports.event.create.fn).toHaveBeenCalledTimes(1);
   });
 });

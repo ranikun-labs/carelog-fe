@@ -33,6 +33,8 @@
   --control: #e9ecef;
   --scrim: rgb(15 17 20 / 0.52);
   --overlay-shadow: 0 8px 28px rgb(15 17 20 / 0.16);
+  /* [DS] surface.overlay (bef51e9 semantic.light → palette.gray.0 #ffffff). 떠 있는 알림 배경. */
+  --surface-overlay: #ffffff;
 
   /* [FOUNDATION] 글자 */
   --text-body: #333d4b;
@@ -40,7 +42,7 @@
   --text-tertiary: #5b6673;
   --text-disabled: #8b95a1;
 
-  /* [CARELOG] 브랜드 Teal (Light). brand-border는 Foundation 브랜드 테마 후보값(carelog-b). */
+  /* [CARELOG] 브랜드 Teal (Light, Owner 확정 2026-12-09). brand-border는 Foundation 브랜드 테마 후보값(carelog-b). */
   --brand-deep: #00605c;
   --brand-subtle: #d9f1ef;
   --brand-border: #9fcfcb;
@@ -149,13 +151,15 @@
   --control: #2a2f35;
   --scrim: rgb(15 17 20 / 0.52);
   --overlay-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  /* [DS] surface.overlay (bef51e9 semantic.dark → palette.gray-dark.100 #22262b). */
+  --surface-overlay: #22262b;
 
   --text-body: #d1d6db;
   --text-secondary: #b4bcc5;
   --text-tertiary: #98a2ad;
   --text-disabled: #6b7580;
 
-  /* [CARELOG] 브랜드 Teal (Dark). strong #3cb7ab / deep #8fe0d6 / subtle #0f2e2c 는 Foundation
+  /* [CARELOG] 브랜드 Teal (Dark, Owner 확정 2026-12-09). strong #3cb7ab / deep #8fe0d6 / subtle #0f2e2c 는 Foundation
    * brand.carelog-b.dark. brand-border는 Foundation에 값이 없어 제안(미확정). */
   --brand-deep: #8fe0d6;
   --brand-subtle: #0f2e2c;
@@ -190,11 +194,12 @@
   --popover-foreground: #f2f4f6;
 
   /*
-   * Teal strong(Dark) #3cb7ab 위 글자. 값 #0b1220 은 Foundation 설계안(on-strong Dark)이지만
-   * Owner 미확정 → "제안(미확정)". 대비 7.63:1(contrast.test.ts가 4.5 이상을 고정).
+   * Teal strong(Dark) #3cb7ab 위 글자. Owner 확정(2026-12-09, RPL-63): #0b1220.
+   * #3cb7ab 위 7.63:1(contrast.test.ts가 4.5 이상을 고정). #007974 위에는 사용 금지(3.55:1),
+   * 흰 글자 금지(#ffffff on #3cb7ab = 2.46:1). Dark 버튼 배경은 #3cb7ab이다.
    */
   --primary: #3cb7ab;
-  --primary-foreground: #0b1220; /* 제안(미확정) */
+  --primary-foreground: #0b1220; /* Owner 확정(2026-12-09) */
 
   --secondary-foreground: #f2f4f6;
   --accent-foreground: #f2f4f6;
@@ -224,6 +229,9 @@
 
 /* [FOUNDATION] 반경 세트(밀도와 독립): badge 6 / control 10 / inset 12 / card 16 / sheet 24. */
 @theme {
+  /* 전역 기본 전환 시간. transition-colors 등 Tailwind 기본 transition은 이 값을 쓴다(기본 150ms → 120ms).
+     motion.md §1.1: 색·눌림 전환은 120ms 이하. 감소 모드에서도 같은 값이다. 바꿀 때는 motionDurations.test.ts도 함께 본다. */
+  --default-transition-duration: 120ms;
   --radius-badge: 6px;
   --radius-control: 10px;
   --radius-inset: 12px;
@@ -287,6 +295,7 @@
 
   /* [CARELOG] RPL-56 호환 이름 (PR-10에서 삭제) */
   --color-surface: var(--bg-surface);
+  --color-surface-overlay: var(--surface-overlay);
   --color-subtle: var(--bg-subtle);
   --color-text-primary: var(--text-primary);
   --color-status-neutral-foreground: var(--status-neutral-foreground);
@@ -356,6 +365,33 @@
   font-weight: 600;
 }
 
+/*
+ * RPL-491: 요약 문구는 기본 크기에서 1줄 말줄임, 루트 글자 크기 확대 시(<html data-text-scaled>)
+ * 줄바꿈해 내용 손실을 막는다(WCAG 1.4.4). 트리거는 루트 font-size이며 폭이 아니다.
+ */
+@utility summary-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  :root[data-text-scaled] & {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+}
+
+/*
+ * RPL-491: 글자가 커지면 시간 열(4.75rem)이 가로 폭을 먹어 본문 열이 링크 최소 터치 폭(44px*2)보다 좁아진다.
+ * 확대 시에만 시간 아래로 본문을 쌓아 조작 요소가 행 밖으로 밀려나지 않게 한다.
+ */
+@utility agenda-row-stack {
+  :root[data-text-scaled] & {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -414,6 +450,156 @@
   }
 }
 
+/* 움직임 토큰: 열림 280ms ease-out, 닫힘 200ms ease-in, 이동 8px. 시간 값은 이 세 가지만 쓴다(TS 쪽 motion.ts와 같아야 함). */
+:root {
+  --motion-enter-duration: 280ms;
+  --motion-exit-duration: 200ms;
+  --motion-travel: 8px;
+}
+
+/* 인라인 패널·확인 Dialog 공용. data-motion(rise|fade)은 감소 모드 분기(JS)에서 정한다. 이동은 rise에만 있다. */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-travel));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-rise-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--motion-travel));
+  }
+}
+
+[data-motion][data-motion-state='enter'] {
+  animation: motion-fade-in var(--motion-enter-duration) ease-out both;
+}
+
+[data-motion='rise'][data-motion-state='enter'] {
+  animation-name: motion-rise-in;
+}
+
+[data-motion][data-motion-state='exit'] {
+  animation: motion-fade-out var(--motion-exit-duration) ease-in both;
+}
+
+[data-motion='rise'][data-motion-state='exit'] {
+  animation-name: motion-rise-out;
+}
+
+/* 배경(::backdrop)은 창과 같은 시간으로 fade한다. */
+dialog[data-motion][data-motion-state='enter']::backdrop {
+  animation: motion-fade-in var(--motion-enter-duration) ease-out both;
+}
+
+dialog[data-motion][data-motion-state='exit']::backdrop {
+  animation: motion-fade-out var(--motion-exit-duration) ease-in both;
+}
+
+/* 감소 모드(data-motion='fade', JS가 prefers-reduced-motion일 때 지정): 투명도만, 등장·퇴장 모두 120ms 이하(motion.md §1.2).
+   위의 기본 규칙과 같은 명시도라 뒤에 둬서 이긴다. 이동(rise)은 이 분기에 없다. */
+[data-motion='fade'][data-motion-state='enter'] {
+  animation-duration: 120ms;
+}
+
+[data-motion='fade'][data-motion-state='exit'] {
+  animation-duration: 120ms;
+}
+
+dialog[data-motion='fade'][data-motion-state='enter']::backdrop {
+  animation-duration: 120ms;
+}
+
+dialog[data-motion='fade'][data-motion-state='exit']::backdrop {
+  animation-duration: 120ms;
+}
+
+/* 화면 전환(RouteEnterMotion): 들어오는 화면만 움직인다. transform·opacity만 쓴다.
+   backwards fill이라 끝난 뒤에는 transform이 남지 않는다(fixed 자식의 기준 보호). */
+@keyframes route-enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes route-enter-forward {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-travel));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes route-enter-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--motion-travel) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.route-enter-tab {
+  animation: route-enter-fade 200ms ease-out backwards;
+}
+
+.route-enter-forward {
+  animation: route-enter-forward 200ms ease-out backwards;
+}
+
+.route-enter-back {
+  animation: route-enter-back 120ms ease-in backwards;
+}
+
+/* 첫 로드(새로고침·직접 진입): 뒤로 방향을 재생하지 않고 fade만 200ms ease-out. */
+.route-enter-initial {
+  animation: route-enter-fade 200ms ease-out backwards;
+}
+
+/* 움직이지 않는 자리(넓은 화면 주 목록 칸의 상세 이동). 애니메이션을 명시적으로 끈다. */
+.route-enter-none {
+  animation: none;
+}
+
+.route-enter-reduced {
+  animation: route-enter-fade 120ms ease-out backwards;
+}
+
 @keyframes event-highlight {
   0% {
     background-color: var(--accent-primary-bg);
@@ -425,6 +611,75 @@
 
 .event-highlight {
   animation: event-highlight 1.6s ease-out both;
+}
+
+/* 저장 알림(EventSavedNotice): 등장 200ms ease-out, 퇴장 120ms ease-in. 감소 모드는 EventSavedNotice가 fade 클래스를 고른다. */
+@keyframes event-saved-notice-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes event-saved-notice-rise-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes event-saved-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.event-saved-notice-rise-in {
+  animation: event-saved-notice-rise-in 200ms ease-out both;
+}
+
+.event-saved-notice-rise-out {
+  animation: event-saved-notice-rise-out 120ms ease-in both;
+}
+
+/* 감소 모드 전용 클래스(EventSavedNotice가 reduceMotion일 때만 고른다). 등장도 120ms 이하(motion.md §1.2). */
+.event-saved-notice-fade-in {
+  animation: event-saved-notice-fade 120ms ease-out both;
+}
+
+.event-saved-notice-fade-out {
+  animation: event-saved-notice-fade 120ms ease-in reverse both;
+}
+
+/* 폼 안 저장 실패 안내(EventForm): 나타날 때만 opacity 200ms ease-out. 위치·스크롤 계약(RPL-258)을 바꾸지 않도록 이동은 없다. */
+@keyframes event-form-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.event-form-notice-fade-in {
+  animation: event-form-notice-fade 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-form-notice-fade-in {
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
