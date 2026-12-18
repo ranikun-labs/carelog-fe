@@ -109,14 +109,14 @@
   --type-label-size: 12px;
   --type-label-lh: 17px;
 
-  /* [CARELOG] 간격 — RPL-56 번호 이름 유지 (재배열 금지) */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
+  /* [CARELOG] 간격(공통 Theme의 --space-N과 이름 분리) — RPL-56 번호 이름 유지 (재배열 금지) */
+  --care-space-1: 4px;
+  --care-space-2: 8px;
+  --care-space-3: 12px;
+  --care-space-4: 16px;
+  --care-space-5: 20px;
+  --care-space-6: 24px;
+  --care-space-8: 32px;
   --shadow-default: none;
 
   /* [CARELOG] 상태 레일(시간축 제품 문법). PLANNED=info(D-4), 정리 필요=warning, 그 외 중립. */

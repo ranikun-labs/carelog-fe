@@ -53,13 +53,13 @@ describe('Carelog semantic design tokens (Foundation v1.0.0)', () => {
   });
 
   it('loads the spacing, rail and shadow contract (RPL-56 product grammar unchanged)', () => {
-    expect(rootToken('--space-1')).toBe('4px');
-    expect(rootToken('--space-2')).toBe('8px');
-    expect(rootToken('--space-3')).toBe('12px');
-    expect(rootToken('--space-4')).toBe('16px');
-    expect(rootToken('--space-5')).toBe('20px');
-    expect(rootToken('--space-6')).toBe('24px');
-    expect(rootToken('--space-8')).toBe('32px');
+    expect(rootToken('--care-space-1')).toBe('4px');
+    expect(rootToken('--care-space-2')).toBe('8px');
+    expect(rootToken('--care-space-3')).toBe('12px');
+    expect(rootToken('--care-space-4')).toBe('16px');
+    expect(rootToken('--care-space-5')).toBe('20px');
+    expect(rootToken('--care-space-6')).toBe('24px');
+    expect(rootToken('--care-space-8')).toBe('32px');
     expect(rootToken('--status-rail-width')).toBe('3px');
     expect(rootToken('--shadow-default')).toBe('none');
   });
@@ -129,7 +129,7 @@ describe('Carelog semantic design tokens (Foundation v1.0.0)', () => {
 
 /** 테마와 무관한 구조 토큰(밀도·간격·반경·레일 폭·그림자). */
 function isStructural(name: string): boolean {
-  return /^--(radius|touch-min|control-h|type-|space-|status-rail-width|shadow-default)/.test(name);
+  return /^--(radius|touch-min|control-h|type-|care-space-|status-rail-width|shadow-default)/.test(name);
 }
 
 describe('focus indicator contract (F3 C-06)', () => {
