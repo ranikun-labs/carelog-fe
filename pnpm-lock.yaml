@@ -18,8 +18,8 @@ importers:
         specifier: ^8.4.2
         version: 8.4.2(@capacitor/core@8.4.2)
       '@ranikun-labs/react-ui':
-        specifier: 0.1.0
-        version: 0.1.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.3.0
+        version: 0.3.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -407,8 +407,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@ranikun-labs/react-ui@0.1.0':
-    resolution: {integrity: sha512-apXaNXEq9QHr9/Dp6uCJsJpX6RT6/SGyYIW8FBMXQkUBAwboJeyO+VHx+LBSgJi1kdJhjw+ls1DX64/knuF02A==, tarball: https://npm.pkg.github.com/download/@ranikun-labs/react-ui/0.1.0/61f4f8614e3ee50e77cf9420f3cb2dea50c7d440}
+  '@ranikun-labs/react-ui@0.3.0':
+    resolution: {integrity: sha512-AGLUYhKktrbgA5LGwm5HpI+VA7WAMvR8AMk5UCLbIsSvdz2M2cM0f1nPGiRT70vlPB8zQ/6jlteWMTERR4B/xA==, tarball: https://npm.pkg.github.com/download/@ranikun-labs/react-ui/0.3.0/d919128e46378842a7095728b9e0f0cc502dc7b4}
     peerDependencies:
       '@types/react': ^19.2.0
       react: ^19.2.0
@@ -2336,7 +2336,7 @@ snapshots:
     dependencies:
       playwright: 1.61.1
 
-  '@ranikun-labs/react-ui@0.1.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@ranikun-labs/react-ui@0.3.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@types/react': 19.2.17
       clsx: 2.1.1

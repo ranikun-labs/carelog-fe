@@ -13,8 +13,8 @@
       "mode": "package",
       "upstreamSha256": "68ebd937cc43570a017281a25cfe404d3c17b9a1149376547bd751066850b84f",
       "packageName": "@ranikun-labs/react-ui",
-      "packageVersion": "0.1.0",
-      "localSha256": "85190f1fe88f675bfea0e0b1fed15aaf2cc06137845af85549acba73802444ed"
+      "packageVersion": "0.3.0",
+      "localSha256": "51dbb6ac43d60ac7239843f87e59861c54d086314bb52f0748cddcdde44a0d54"
     },
     {
       "path": "src/components/ui/section-header.tsx",
