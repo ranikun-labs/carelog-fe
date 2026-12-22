@@ -1,4 +1,5 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
+import { StateView } from '@ranikun-labs/react-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -461,19 +462,29 @@ export function SchedulePage({
           />
         ) : hasNoCustomers ? (
           <div className="bg-card rounded-card mx-4 mt-4 md:mx-6">
-            <EmptyState
+            <StateView
+              kind="empty"
               title={t('schedule.emptyCustomersTitle')}
               description={t('schedule.emptyCustomersDescription')}
-              action={
-                <Link
-                  to={buildAppCustomerCreatePath()}
-                  className={cn(buttonVariants({ variant: 'strong' }), 'mt-2')}
-                  aria-label={t('schedule.emptyCustomersFirstAction')}
-                  data-schedule-first-customer-cta
-                >
-                  {t('schedule.emptyCustomersFirstAction')}
-                </Link>
-              }
+              action={{
+                label: t('schedule.emptyCustomersFirstAction'),
+                href: buildAppCustomerCreatePath(),
+                // react-ui 0.3.0 임시 보완: h-auto, hover:* 는 0.4.0으로 올릴 때 지운다.
+                render: (props) => (
+                  <Link
+                    to={props.href}
+                    className={cn(
+                      props.className,
+                      'hover:bg-brand-deep mt-2 h-auto min-h-(--control-h) hover:opacity-100',
+                    )}
+                    data-slot={props['data-slot']}
+                    data-schedule-first-customer-cta
+                    aria-label={t('schedule.emptyCustomersFirstAction')}
+                  >
+                    {props.children}
+                  </Link>
+                ),
+              }}
             />
           </div>
         ) : sourceEvents.length === 0 ? (
