@@ -130,6 +130,13 @@ test('semantic tokens, touch targets, and keyboard focus load from the shared fo
 
   await customerLink.click();
   const backButton = page.getByRole('button', { name: '고객 목록으로 돌아가기' });
+  // 화면 전환(translateX) 도중에는 소수점 좌표 때문에 44px 버튼이 43.99px로 재진다. 전환이 끝난 뒤 잰다.
+  await expect(backButton).toBeVisible();
+  await backButton.evaluate((element) =>
+    Promise.all(
+      (element.closest('[class*="route-enter-"]')?.getAnimations() ?? []).map((a) => a.finished),
+    ),
+  );
   const backBox = await backButton.boundingBox();
   expect(backBox).not.toBeNull();
   expect(backBox!.width).toBeGreaterThanOrEqual(44);
