@@ -235,55 +235,62 @@ export function EventDetail({
       </section>
 
       {hasActions ? (
-        <div className="flex flex-wrap items-center gap-2" data-event-actions>
-          {/* 행동 강도: 정리 필요(지난 예정)에서만 Strong 1. 확인 패널이 열리면 Strong은 패널의 "확인"으로 넘어간다. */}
-          {event.status === 'PLANNED' && onOccurEvent ? (
-            <Button
-              ref={occurrenceTriggerRef}
-              type="button"
-              variant={isOverdue && !isConfirmingOccurrence ? 'strong' : 'subtle'}
-              size="sm"
-              data-event-action="occur"
-              onClick={openOccurrenceConfirmation}
-              disabled={isActionPending}
-            >
-              {t('eventDetail.markOccurred')}
-            </Button>
-          ) : null}
-          {event.status === 'PLANNED' && onOpenAssistant ? (
-            <Button
-              type="button"
-              variant="text"
-              size="sm"
-              data-assistant-entry="planned-event"
-              onClick={onOpenAssistant}
-            >
-              {t('eventDetail.prepareAssistant')}
-            </Button>
-          ) : null}
-          {event.status === 'OCCURRED' && onOpenAssistant ? (
-            <Button
-              type="button"
-              variant="text"
-              size="sm"
-              data-assistant-entry="occurred-event"
-              onClick={onOpenAssistant}
-            >
-              {t('eventDetail.askAboutRecord')}
-            </Button>
-          ) : null}
-          {onEdit ? (
-            <Button
-              type="button"
-              variant="text"
-              size="sm"
-              data-event-action="edit"
-              onClick={() => setIsEditing(true)}
-              disabled={isActionPending}
-            >
-              {t('eventDetail.edit')}
-            </Button>
-          ) : null}
+        /*
+         * "취소 처리"는 되돌릴 수 없어 다른 버튼과 항상 24px(gap-6) 이상 떨어뜨린다. 나머지 버튼은 한 묶음이라
+         * 좁아지거나 대체 글꼴로 넓어지면 묶음 안에서만 줄이 바뀐다. 바깥 줄바꿈은 글자를 크게 키워 버튼 하나와
+         * "취소 처리"가 한 줄에 못 들어갈 때만 일어나며, 이때 위아래 간격도 24px이다.
+         */
+        <div className="flex flex-wrap items-start gap-6" data-event-actions>
+          <div className="flex flex-1 flex-wrap items-center gap-2" data-event-actions-main>
+            {/* 행동 강도: 정리 필요(지난 예정)에서만 Strong 1. 확인 패널이 열리면 Strong은 패널의 "확인"으로 넘어간다. */}
+            {event.status === 'PLANNED' && onOccurEvent ? (
+              <Button
+                ref={occurrenceTriggerRef}
+                type="button"
+                variant={isOverdue && !isConfirmingOccurrence ? 'strong' : 'subtle'}
+                size="sm"
+                data-event-action="occur"
+                onClick={openOccurrenceConfirmation}
+                disabled={isActionPending}
+              >
+                {t('eventDetail.markOccurred')}
+              </Button>
+            ) : null}
+            {event.status === 'PLANNED' && onOpenAssistant ? (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                data-assistant-entry="planned-event"
+                onClick={onOpenAssistant}
+              >
+                {t('eventDetail.prepareAssistant')}
+              </Button>
+            ) : null}
+            {event.status === 'OCCURRED' && onOpenAssistant ? (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                data-assistant-entry="occurred-event"
+                onClick={onOpenAssistant}
+              >
+                {t('eventDetail.askAboutRecord')}
+              </Button>
+            ) : null}
+            {onEdit ? (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                data-event-action="edit"
+                onClick={() => setIsEditing(true)}
+                disabled={isActionPending}
+              >
+                {t('eventDetail.edit')}
+              </Button>
+            ) : null}
+          </div>
           {event.status === 'PLANNED' && onCancelEvent ? (
             <Button
               ref={cancelTriggerRef}
