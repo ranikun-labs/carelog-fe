@@ -17,6 +17,7 @@ import {
   type EventFormSubmitValues,
 } from '@/components/schedule/EventForm';
 import { buttonVariants } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
 import { buildAppCustomerCreatePath, buildAppSchedulePath } from '@/constants/routes';
 import {
   getAgendaDateKey,
@@ -24,6 +25,7 @@ import {
   getDefaultPlannedDateTimeLocal,
 } from '@/components/schedule/agendaModel';
 import { useTranslation } from '@/i18n/I18nContext';
+import { getCarelogLoadMessageKey } from '@/integrations/carelog/errorMapping';
 import { cn } from '@/lib/utils';
 import { useCustomerStore } from '@/state/CustomerStoreContext';
 import { useEventCreateDraft, type EventFormDraft } from '@/state/EventCreateDraftContext';
@@ -235,6 +237,27 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
                 onCancel={returnToSchedule}
               />
             </div>
+          ) : customerStore.customers.length === 0 && customerStore.loadState === 'loading' ? (
+            <p role="status" aria-busy="true" className="type-body text-text-secondary">
+              {t('customers.loadingLabel')}
+            </p>
+          ) : customerStore.customers.length === 0 && customerStore.loadState === 'error' ? (
+            <ErrorState
+              title={
+                customerStore.error
+                  ? t(getCarelogLoadMessageKey(customerStore.error))
+                  : t('carelog.unknown')
+              }
+              action={
+                <button
+                  type="button"
+                  className={buttonVariants({ variant: 'subtle' })}
+                  onClick={() => void customerStore.refresh().catch(() => undefined)}
+                >
+                  {t('schedule.retry')}
+                </button>
+              }
+            />
           ) : customerStore.customers.length === 0 ? (
             <div data-event-create-step="customer-empty">
               <EmptyState

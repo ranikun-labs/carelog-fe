@@ -89,7 +89,16 @@ export function SchedulePage({
     customers ?? customerStore.customers.map(({ id, displayName }) => ({ id, displayName }));
   const hasNoCustomers = scheduleCustomers.length === 0;
   const sourceEvents = events ?? eventStore?.events ?? [];
-  const effectiveLoadState = loadState ?? eventStore?.scheduleLoadState ?? 'ready';
+  const scheduleLoadState = loadState ?? eventStore?.scheduleLoadState ?? 'ready';
+  // 고객이 하나도 없어 보일 때만 고객 목록 조회 상태를 본다. 조회가 끝나야 "실제 0명"이라고 말할 수 있다.
+  const customerLoadState: ScheduleLoadState =
+    customers !== undefined || !hasNoCustomers || customerStore.loadState === 'ready'
+      ? 'ready'
+      : customerStore.loadState === 'error'
+        ? 'error'
+        : 'loading';
+  const effectiveLoadState = scheduleLoadState === 'ready' ? customerLoadState : scheduleLoadState;
+  const hasCustomerLoadError = scheduleLoadState === 'ready' && customerLoadState === 'error';
   const scheduleNavigation = readScheduleNavigationState(location.state);
   const todayDateKey = getDateKeyFromDate(now);
   const [localSelectedDateKey, setLocalSelectedDateKey] = useState(
@@ -143,9 +152,12 @@ export function SchedulePage({
     void loadSchedule(buildVisibleScheduleRange(selectedDateKey)).catch(() => undefined);
   }, [events, loadSchedule, remoteReadsEnabled, selectedDateKey]);
 
+  const retryCustomers = () => void customerStore.refresh().catch(() => undefined);
   const retrySchedule =
     onRetry ??
     (() => {
+      // 고객 목록도 함께 실패했으면 다시 시도 한 번으로 둘 다 불러온다.
+      if (customerLoadState === 'error') retryCustomers();
       if (!remoteReadsEnabled || !loadSchedule) return;
       void loadSchedule(buildVisibleScheduleRange(selectedDateKey)).catch(() => undefined);
     });
@@ -440,6 +452,24 @@ export function SchedulePage({
 
         {effectiveLoadState === 'loading' ? (
           <AgendaSkeleton />
+        ) : hasCustomerLoadError ? (
+          <ErrorState
+            className="mx-4 mt-4 md:mx-6"
+            title={
+              customerStore.error
+                ? t(getCarelogLoadMessageKey(customerStore.error))
+                : t('carelog.unknown')
+            }
+            action={
+              <button
+                type="button"
+                className={buttonVariants({ variant: 'subtle' })}
+                onClick={retryCustomers}
+              >
+                {t('schedule.retry')}
+              </button>
+            }
+          />
         ) : effectiveLoadState === 'error' ? (
           <ErrorState
             className="mx-4 mt-4 md:mx-6"

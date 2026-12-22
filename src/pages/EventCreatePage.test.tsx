@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { vi } from 'vitest';
 
@@ -11,6 +11,7 @@ import { CustomerStoreProvider } from '@/state/CustomerStoreContext';
 import { EventCreateDraftProvider } from '@/state/EventCreateDraftContext';
 import { EventStoreProvider } from '@/state/EventStoreContext';
 import type { CustomerRecord } from '@/types/customer';
+import type { CustomerPort } from '@/integrations/carelog/customerPort';
 import { CarelogHttpError } from '@/integrations/carelog/errors';
 
 const now = new Date(2026, 7, 11, 12, 0, 0);
@@ -205,6 +206,55 @@ describe('EventCreatePage', () => {
     expect(screen.getByText('먼저 고객을 추가해 주세요')).toBeVisible();
     fireEvent.click(screen.getByRole('link', { name: '첫 고객 추가' }));
     expect(screen.getByText('customer create route')).toBeVisible();
+  });
+
+  describe('customer list states', () => {
+    function renderWithList(list: CustomerPort['list']) {
+      const port = { list, get: vi.fn(), create: vi.fn(), edit: vi.fn() } as CustomerPort;
+      render(
+        <MemoryRouter initialEntries={['/app/events/new']}>
+          <I18nProvider locale="ko">
+            <CustomerStoreProvider port={port}>
+              <EventStoreProvider initialEvents={[]}>
+                <EventCreateDraftProvider>
+                  <EventCreatePage now={now} />
+                </EventCreateDraftProvider>
+              </EventStoreProvider>
+            </CustomerStoreProvider>
+          </I18nProvider>
+        </MemoryRouter>,
+      );
+    }
+
+    it('shows loading, not the add-customer prompt, until the list arrives', async () => {
+      let resolveList: (customers: CustomerRecord[]) => void = () => undefined;
+      renderWithList(() => new Promise<CustomerRecord[]>((resolve) => (resolveList = resolve)));
+      await act(async () => undefined);
+
+      expect(screen.queryByText('먼저 고객을 추가해 주세요')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('고객 정보를 불러오는 중이에요');
+
+      await act(async () => resolveList([customer]));
+      expect(screen.getByRole('button', { name: '박세입' })).toBeVisible();
+    });
+
+    it('reports a failed list and recovers on retry', async () => {
+      const list = vi
+        .fn<CustomerPort['list']>()
+        .mockRejectedValueOnce(new CarelogHttpError(503))
+        .mockResolvedValueOnce([customer]);
+      renderWithList(list);
+
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(screen.queryByText('먼저 고객을 추가해 주세요')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+      expect(await screen.findByRole('button', { name: '박세입' })).toBeVisible();
+    });
+
+    it('keeps the add-customer prompt once the list is confirmed empty', async () => {
+      renderWithList(async () => []);
+      expect(await screen.findByText('먼저 고객을 추가해 주세요')).toBeVisible();
+    });
   });
 
   it('cancels back to Schedule without creating an event', () => {

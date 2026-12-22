@@ -1,11 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import type { CustomerEvent } from '@/domain/customerEvent';
 import { I18nProvider } from '@/i18n/I18nContext';
+import type { CustomerEventPort } from '@/integrations/carelog/customerEventPort';
+import type { CustomerPort } from '@/integrations/carelog/customerPort';
+import { CarelogHttpError } from '@/integrations/carelog/errors';
 import { SchedulePage } from '@/pages/SchedulePage';
 import { CustomerStoreProvider } from '@/state/CustomerStoreContext';
+import { EventStoreProvider } from '@/state/EventStoreContext';
+import type { CustomerRecord } from '@/types/customer';
 
 const now = new Date('2026-08-11T12:00:00+09:00');
 const customers = [{ id: 'customer-1', displayName: '박세입' }];
@@ -284,5 +289,99 @@ describe('SchedulePage', () => {
     const row = screen.getByRole('button', { name: '일정 상세 열기: 오늘 일정' });
     fireEvent.click(row);
     expect(screen.getByText('event detail route')).toBeVisible();
+  });
+});
+
+describe('SchedulePage customer list states', () => {
+  const EMPTY_TITLE = '먼저 고객을 추가해 주세요';
+  const record: CustomerRecord = {
+    id: 'customer-1',
+    displayName: '박세입',
+    workspace: { id: 'workspace-1', name: 'Carelog' },
+  };
+
+  function renderWithStores(list: CustomerPort['list'], eventList = async () => events) {
+    const customerPort = { list, get: vi.fn(), create: vi.fn(), edit: vi.fn() } as CustomerPort;
+    const eventPort = {
+      list: vi.fn(eventList),
+      get: vi.fn(),
+      create: vi.fn(),
+      edit: vi.fn(),
+      occur: vi.fn(),
+      cancel: vi.fn(),
+    } as unknown as CustomerEventPort;
+    render(
+      <MemoryRouter initialEntries={['/app/schedule']}>
+        <I18nProvider locale="ko">
+          <CustomerStoreProvider port={customerPort}>
+            <EventStoreProvider port={eventPort}>
+              <SchedulePage now={now} />
+            </EventStoreProvider>
+          </CustomerStoreProvider>
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    return eventPort;
+  }
+
+  it('shows loading, not the add-customer prompt, until the customer list arrives', async () => {
+    let resolveList: (customers: CustomerRecord[]) => void = () => undefined;
+    const eventPort = renderWithStores(
+      () => new Promise<CustomerRecord[]>((resolve) => (resolveList = resolve)),
+    );
+    await waitFor(() => expect(eventPort.list).toHaveBeenCalled());
+    await act(async () => undefined);
+
+    expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: '일정을 불러오는 중' })).toBeVisible();
+
+    await act(async () => resolveList([record]));
+    expect(screen.queryByRole('status', { name: '일정을 불러오는 중' })).not.toBeInTheDocument();
+    expect(screen.getByText('오늘 일정')).toBeVisible();
+  });
+
+  it('reports a failed customer list and recovers on retry', async () => {
+    const list = vi
+      .fn<CustomerPort['list']>()
+      .mockRejectedValueOnce(new CarelogHttpError(503))
+      .mockResolvedValueOnce([record]);
+    renderWithStores(list);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '서비스가 잠시 응답하지 않아요. 데이터는 보존돼요.',
+    );
+    expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('오늘 일정')).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('retries both lists at once when the schedule failed too', async () => {
+    const list = vi
+      .fn<CustomerPort['list']>()
+      .mockRejectedValueOnce(new CarelogHttpError(503))
+      .mockResolvedValueOnce([record]);
+    const eventList = vi
+      .fn<() => Promise<CustomerEvent[]>>()
+      .mockRejectedValueOnce(new CarelogHttpError(503))
+      .mockResolvedValue(events);
+    renderWithStores(list, eventList);
+
+    expect(await screen.findByText('일정을 불러오지 못했어요')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('오늘 일정')).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the add-customer prompt once the list is confirmed empty', async () => {
+    renderWithStores(
+      async () => [],
+      async () => [],
+    );
+    expect(await screen.findByText(EMPTY_TITLE)).toBeVisible();
+    expect(screen.getByRole('link', { name: '첫 고객 추가' })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
