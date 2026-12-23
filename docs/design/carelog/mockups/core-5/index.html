@@ -1,0 +1,3023 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <title>Carelog 대표 5화면 시안</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face {
+        font-family: 'Pretendard Variable';
+        font-weight: 45 920;
+        font-display: swap;
+        src: url(../../../../../src/assets/fonts/PretendardVariable.woff2) format('woff2');
+      }
+
+      :root {
+        --radius: 1rem;
+        --touch-min: 44px;
+        --control-h: 44px;
+        --page: #f2f4f6;
+        --inset: #f2f4f6;
+        --control: #e9ecef;
+        --scrim: rgb(15 17 20 / 0.52);
+        --overlay-shadow: 0 8px 28px rgb(15 17 20 / 0.16);
+        --surface-overlay: #ffffff;
+        --text-body: #333d4b;
+        --text-secondary: #4e5968;
+        --text-tertiary: #5b6673;
+        --text-disabled: #8b95a1;
+        --brand-deep: #00605c;
+        --brand-subtle: #d9f1ef;
+        --brand-border: #9fcfcb;
+        --success: #0a6b3b;
+        --success-bg: #e5f4ec;
+        --warning: #8a4a00;
+        --warning-bg: #fff1d6;
+        --danger: #c42336;
+        --danger-bg: #fdebed;
+        --conflict: #6b3fb4;
+        --conflict-bg: #f0eafb;
+        --info: #2a4f86;
+        --info-bg: #e9eff8;
+        --danger-solid: #c42336;
+        --on-danger-solid: #ffffff;
+        --background: var(--page);
+        --foreground: #191f28;
+        --card: #ffffff;
+        --card-foreground: #191f28;
+        --popover: #ffffff;
+        --popover-foreground: #191f28;
+        --primary: #007974;
+        --primary-foreground: #ffffff;
+        --secondary: var(--control);
+        --secondary-foreground: #191f28;
+        --muted: var(--control);
+        --muted-foreground: var(--text-tertiary);
+        --accent: var(--inset);
+        --accent-foreground: #191f28;
+        --destructive: var(--danger);
+        --destructive-foreground: #ffffff;
+        --border: #e5e8eb;
+        --input: #78838f;
+        --ring: var(--primary);
+        --type-page-title-size: 22px;
+        --type-page-title-lh: 30px;
+        --type-section-title-size: 18px;
+        --type-section-title-lh: 26px;
+        --type-content-title-size: 15px;
+        --type-content-title-lh: 22px;
+        --type-key-value-size: 20px;
+        --type-key-value-lh: 28px;
+        --type-reading-size: 15px;
+        --type-reading-lh: 24px;
+        --type-body-size: 14px;
+        --type-body-lh: 21px;
+        --type-supporting-size: 13px;
+        --type-supporting-lh: 19px;
+        --type-meta-size: 12px;
+        --type-meta-lh: 17px;
+        --type-label-size: 12px;
+        --type-label-lh: 17px;
+        --care-space-1: 4px;
+        --care-space-2: 8px;
+        --care-space-3: 12px;
+        --care-space-4: 16px;
+        --care-space-5: 20px;
+        --care-space-6: 24px;
+        --care-space-8: 32px;
+        --shadow-default: none;
+        --status-rail-width: 3px;
+        --status-rail-planned: var(--info);
+        --status-rail-warning: var(--warning);
+        --status-rail-neutral: var(--border);
+        --bg-page: var(--page);
+        --bg-surface: var(--card);
+        --bg-subtle: var(--control);
+        --text-primary: var(--foreground);
+        --status-neutral-foreground: var(--text-secondary);
+        --border-subtle: var(--border);
+        --border-default: var(--border);
+        --accent-primary: var(--primary);
+        --accent-primary-deep: var(--brand-deep);
+        --accent-primary-bg: var(--brand-subtle);
+        --accent-primary-rail: var(--status-rail-planned);
+        --warning-rail: var(--status-rail-warning);
+        --rail-neutral: var(--status-rail-neutral);
+        --radius-pane: var(--radius-card);
+      }
+      .dark {
+        --page: #0f1114;
+        --inset: #22262b;
+        --control: #2a2f35;
+        --scrim: rgb(15 17 20 / 0.52);
+        --overlay-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+        --surface-overlay: #22262b;
+        --text-body: #d1d6db;
+        --text-secondary: #b4bcc5;
+        --text-tertiary: #98a2ad;
+        --text-disabled: #6b7580;
+        --brand-deep: #8fe0d6;
+        --brand-subtle: #0f2e2c;
+        --brand-border: #2a6b65;
+        --success: #5fd08f;
+        --success-bg: #12301f;
+        --warning: #f0b44c;
+        --warning-bg: #33260c;
+        --danger: #ff8a95;
+        --danger-bg: #3a1519;
+        --conflict: #b79cf0;
+        --conflict-bg: #261a40;
+        --info: #8fb2ea;
+        --info-bg: #172538;
+        --danger-solid: #ff7a87;
+        --on-danger-solid: #1a0508;
+        --background: var(--page);
+        --secondary: var(--control);
+        --muted: var(--control);
+        --muted-foreground: var(--text-tertiary);
+        --accent: var(--inset);
+        --destructive: var(--danger);
+        --ring: var(--primary);
+        --foreground: #f2f4f6;
+        --card: #1a1d21;
+        --card-foreground: #f2f4f6;
+        --popover: #1a1d21;
+        --popover-foreground: #f2f4f6;
+        --primary: #3cb7ab;
+        --primary-foreground: #0b1220;
+        --secondary-foreground: #f2f4f6;
+        --accent-foreground: #f2f4f6;
+        --destructive-foreground: #1a0508;
+        --border: #2a2f35;
+        --input: #7f8995;
+        --status-rail-planned: var(--info);
+        --status-rail-warning: var(--warning);
+        --status-rail-neutral: var(--border);
+        --bg-page: var(--page);
+        --bg-surface: var(--card);
+        --bg-subtle: var(--control);
+        --text-primary: var(--foreground);
+        --status-neutral-foreground: var(--text-secondary);
+        --border-subtle: var(--border);
+        --border-default: var(--border);
+        --accent-primary: var(--primary);
+        --accent-primary-deep: var(--brand-deep);
+        --accent-primary-bg: var(--brand-subtle);
+        --accent-primary-rail: var(--status-rail-planned);
+        --warning-rail: var(--status-rail-warning);
+        --rail-neutral: var(--status-rail-neutral);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html {
+        font-size: 16px;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        font-family: 'Pretendard Variable', ui-sans-serif, system-ui, sans-serif;
+        background: var(--page);
+        color: var(--foreground);
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      html.dark {
+        color-scheme: dark;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        padding: 0;
+        text-align: inherit;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      ul,
+      ol {
+        list-style: none;
+        padding: 0;
+      }
+      dl,
+      dd {
+        margin: 0;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      h1:focus,
+      [data-soft]:focus {
+        outline: none;
+      }
+      svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .t-page {
+        font-size: 1.375rem;
+        line-height: 1.364;
+        font-weight: 700;
+        letter-spacing: -0.48px;
+      }
+      .t-sec {
+        font-size: 1.125rem;
+        line-height: 1.444;
+        font-weight: 700;
+        letter-spacing: -0.18px;
+      }
+      .t-key {
+        font-size: 1.25rem;
+        line-height: 1.4;
+        font-weight: 700;
+        letter-spacing: -0.22px;
+      }
+      .t-con {
+        font-size: 0.9375rem;
+        line-height: 1.467;
+        font-weight: 600;
+      }
+      .t-read {
+        font-size: 0.9375rem;
+        line-height: 1.6;
+      }
+      .t-body {
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .t-sup {
+        font-size: 0.8125rem;
+        line-height: 1.46;
+      }
+      .t-meta {
+        font-size: 0.75rem;
+        line-height: 1.417;
+      }
+      .t-lab {
+        font-size: 0.75rem;
+        line-height: 1.417;
+        font-weight: 600;
+      }
+      .c2 {
+        color: var(--text-secondary);
+      }
+      .c3 {
+        color: var(--text-tertiary);
+      }
+      .warn {
+        color: var(--warning);
+      }
+      .info {
+        color: var(--info);
+      }
+      time i {
+        font-style: normal;
+        white-space: nowrap;
+      }
+      time {
+        font-variant-numeric: tabular-nums;
+      }
+      .one {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 1;
+        overflow: hidden;
+      }
+      .big .one {
+        display: block;
+        overflow: visible;
+      }
+
+      .btn {
+        min-height: 44px;
+        min-width: 44px;
+        border-radius: 10px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 0.9375rem;
+        line-height: 1.5rem;
+        font-weight: 600;
+        transition:
+          background-color 120ms,
+          color 120ms;
+        text-align: center;
+      }
+      .btn.sm {
+        padding: 0 12px;
+        font-size: 0.8125rem;
+        line-height: 1.125rem;
+      }
+      .strong {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .subtle {
+        background: var(--brand-subtle);
+        color: var(--brand-deep);
+      }
+      .neutral {
+        background: var(--control);
+      }
+      .text {
+        color: var(--brand-deep);
+      }
+      .quiet {
+        color: var(--text-secondary);
+      }
+      .danger {
+        background: var(--danger-solid);
+        color: var(--on-danger-solid);
+      }
+      @media (hover: hover) {
+        .strong:hover {
+          background: var(--brand-deep);
+        }
+        .dark .strong:hover {
+          background: var(--brand-deep);
+        }
+        .text:hover {
+          background: var(--brand-subtle);
+        }
+        .quiet:hover {
+          background: var(--control);
+        }
+      }
+      .btn:active {
+        background-image: linear-gradient(rgb(15 17 20/0.08), rgb(15 17 20/0.08));
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .icon {
+        padding: 0;
+        width: 44px;
+      }
+      .badge {
+        display: inline-flex;
+        border-radius: 6px;
+        padding: 2px 8px;
+        white-space: nowrap;
+        font-size: 0.75rem;
+        line-height: 1.417;
+        font-weight: 600;
+        background: var(--control);
+        color: var(--text-secondary);
+      }
+      .badge.plan {
+        background: var(--info-bg);
+        color: var(--info);
+      }
+      .badge.over {
+        background: var(--warning-bg);
+        color: var(--warning);
+      }
+      .notice {
+        border-radius: 12px;
+        padding: 12px 16px;
+        display: flex;
+        gap: 12px;
+        font-size: 0.8125rem;
+        line-height: 1.46;
+      }
+      .notice svg {
+        width: 1rem;
+        height: 1rem;
+        margin-top: 1px;
+      }
+      .notice.d {
+        background: var(--danger-bg);
+      }
+      .notice.d svg {
+        color: var(--danger);
+      }
+      .notice.w {
+        background: var(--warning-bg);
+      }
+      .notice.w svg {
+        color: var(--warning);
+      }
+      /* 시안 도구 */
+      .tool {
+        flex: none;
+        min-height: 44px;
+        background: #191f28;
+        color: #f2f4f6;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 8px 0 16px;
+        position: relative;
+        z-index: 50;
+      }
+      .tool button {
+        color: #f2f4f6;
+      }
+      .tool :focus-visible {
+        outline-color: #f2f4f6;
+        outline-offset: -2px;
+      }
+      .tool button.o {
+        min-height: 44px;
+        padding: 0 8px;
+        font-weight: 600;
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+      .panel {
+        position: absolute;
+        right: 8px;
+        top: 100%;
+        margin-top: 8px;
+        width: min(340px, calc(100vw - 16px));
+        max-height: calc(100dvh - 64px);
+        overflow: auto;
+        background: var(--surface-overlay);
+        color: var(--foreground);
+        border-radius: 16px;
+        box-shadow: var(--overlay-shadow);
+        padding: 16px;
+        display: grid;
+        gap: 16px;
+      }
+      .panel[hidden] {
+        display: none;
+      }
+      .panel label {
+        display: grid;
+        gap: 4px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+      .panel select {
+        min-height: 44px;
+        border: 1px solid var(--input);
+        border-radius: 10px;
+        background: var(--card);
+        padding: 0 12px;
+        width: 100%;
+      }
+      .panel label.ck {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        gap: 8px;
+      }
+      .panel input {
+        width: 20px;
+        height: 20px;
+        accent-color: var(--primary);
+        flex: none;
+      }
+      .tool .panel :focus-visible {
+        outline-color: var(--ring);
+      }
+      /* 틀 */
+      .app {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+        display: block;
+      }
+      .pane {
+        height: 100%;
+        min-width: 0;
+        overflow-y: auto;
+        overflow-x: clip;
+        position: relative;
+        overscroll-behavior: contain;
+      }
+      .pane.open {
+        background: var(--card);
+      }
+      .nav {
+        flex: none;
+        background: var(--card);
+        border-top: 1px solid var(--border);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      .nav ul {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .nav a {
+        min-height: 56px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        color: var(--text-secondary);
+        font-size: 0.75rem;
+        line-height: 1.417;
+        font-weight: 500;
+        outline-offset: -2px;
+      }
+      .nav a i {
+        width: 3rem;
+        height: 1.75rem;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+      }
+      .nav a[aria-current] {
+        color: var(--brand-deep);
+        font-weight: 700;
+      }
+      .nav a[aria-current] i {
+        background: var(--brand-subtle);
+        box-shadow: inset 0 0 0 2px var(--primary);
+      }
+      .nav a[aria-current] svg {
+        stroke-width: 2.5;
+      }
+      @media (max-width: 767px) {
+        .nav {
+          order: 2;
+        }
+      }
+      @media (min-width: 768px) {
+        .app {
+          flex-direction: row;
+        }
+        .nav {
+          order: 0;
+          width: 80px;
+          border-top: 0;
+          border-right: 1px solid var(--border);
+          padding: 16px 8px;
+          overflow-y: auto;
+        }
+        .nav ul {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          height: 100%;
+        }
+        .nav li:last-child {
+          margin-top: auto;
+        }
+        .nav a {
+          border-radius: 10px;
+          gap: 4px;
+        }
+        .nav a i {
+          width: auto;
+          height: auto;
+          background: none !important;
+          box-shadow: none !important;
+        }
+        .nav a[aria-current] {
+          background: var(--brand-subtle);
+          box-shadow: inset 0 0 0 2px var(--primary);
+        }
+        main > .pane {
+          max-width: 640px;
+          margin: 0 auto;
+        }
+      }
+      .two.sel main {
+        display: grid;
+        grid-template-columns: clamp(440px, 38%, 640px) minmax(0, 1fr);
+      }
+      .two main > .pane {
+        max-width: none;
+        margin: 0;
+        width: 100%;
+      }
+      .two .pane + .pane {
+        border-left: 1px solid var(--border);
+      }
+      .pad {
+        padding-inline: 16px;
+      }
+      .two .list .pad {
+        padding-inline: 24px;
+      }
+      .pane.open.pick {
+        background: var(--page);
+      }
+      .pick {
+        display: grid;
+        place-content: center;
+        text-align: center;
+        gap: 4px;
+        padding: 32px;
+      }
+      /* 일정: 시간 줄 */
+      .stick {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--page);
+        padding-top: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 44px;
+      }
+      .cue {
+        color: var(--warning);
+        border-radius: 10px;
+        min-height: 44px;
+        padding: 0 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .cue svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      @media (hover: hover) {
+        .cue:hover {
+          background: var(--warning-bg);
+        }
+      }
+      .week {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        padding-block: 8px;
+      }
+      .week button {
+        width: 100%;
+        min-height: 56px;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        outline-offset: -2px;
+        transition: background-color 120ms;
+      }
+      .week button[aria-pressed='true'] {
+        background: var(--brand-subtle);
+        color: var(--brand-deep);
+      }
+      .week button[aria-pressed='true'] .t-con {
+        font-weight: 700;
+      }
+      .week button:not([aria-pressed='true']) .wd {
+        color: var(--text-tertiary);
+      }
+      .dots {
+        height: 8px;
+        display: flex;
+        gap: 2px;
+        align-items: center;
+      }
+      .dots b {
+        width: 4px;
+        height: 4px;
+        border-radius: 9px;
+        background: var(--primary);
+      }
+      .dots i {
+        width: 6px;
+        height: 6px;
+        border-radius: 9px;
+        border: 1px solid var(--primary);
+      }
+      .day {
+        padding-top: 24px;
+      }
+      .day:first-child {
+        padding-top: 16px;
+      }
+      .day h2 {
+        padding-bottom: 8px;
+        scroll-margin-top: 240px;
+      }
+      .day.off h2 {
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+      .agenda {
+        padding-bottom: 32px;
+      }
+      .row {
+        margin-inline: -12px;
+        padding-inline: 12px;
+        position: relative;
+        display: grid;
+        grid-template-columns: auto 3px minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: stretch;
+        border-radius: 12px;
+        transition: background-color 120ms;
+        scroll-margin: 260px 0 80px;
+      }
+      .row > time {
+        white-space: nowrap;
+        width: 4.2667em;
+        padding-block: 12px;
+        text-align: right;
+      }
+      .row .rail {
+        background: var(--input);
+        position: relative;
+      }
+      .row.p .rail {
+        background: var(--info);
+      }
+      .row.o .rail {
+        background: var(--warning);
+      }
+      .row .in {
+        padding-block: 12px;
+        min-width: 0;
+      }
+      .row .hd {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        align-items: baseline;
+      }
+      .row .hd .nm {
+        margin-right: auto;
+        min-width: 0;
+      }
+      .row.done > time,
+      .row.x > time {
+        color: var(--text-secondary);
+      }
+      .row.x .tt {
+        text-decoration: line-through;
+      }
+      .row .hit {
+        position: absolute;
+        inset: 0;
+        border-radius: 12px;
+        outline-offset: -2px;
+        z-index: 1;
+      }
+      .row .who {
+        z-index: 2;
+        align-self: center;
+        color: var(--text-tertiary);
+        position: relative;
+      }
+      .row > * {
+        pointer-events: none;
+      }
+      .row > .hit,
+      .row a.nm {
+        pointer-events: auto;
+      }
+      @media (hover: hover) {
+        .row:hover {
+          background: var(--control);
+        }
+      }
+      .row.cur {
+        background: var(--brand-subtle);
+        box-shadow: inset 0 0 0 2px var(--primary);
+      }
+      .row.cur :is(.nm, .tt, .nt, .st, time, .who) {
+        color: var(--brand-deep);
+      }
+      .row.next {
+        background: var(--card);
+        border-radius: 16px;
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .row.next > time,
+      .row.next .in {
+        padding-block: 16px;
+      }
+      .row.next > time {
+        width: 2.909em;
+      }
+      .row.next .nt {
+        margin-top: 8px;
+      }
+      .row.next > time.t-key {
+        margin-left: 0;
+      }
+      .row.next.cur {
+        background: var(--brand-subtle);
+        box-shadow: inset 0 0 0 2px var(--primary);
+      }
+      .now {
+        display: grid;
+        grid-template-columns: auto 3px minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: center;
+        color: var(--brand-deep);
+        padding-block: 8px;
+        isolation: isolate;
+      }
+      .now time {
+        white-space: nowrap;
+        width: 4.2667em;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        text-align: right;
+      }
+      .now .dot:before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        left: 4px;
+        width: 3px;
+        top: -14px;
+        bottom: -14px;
+        background: linear-gradient(var(--input) 50%, var(--info) 50%);
+      }
+      .now .dot {
+        position: relative;
+        width: 11px;
+        height: 11px;
+        margin-left: -4px;
+        border-radius: 9px;
+        background: var(--primary);
+      }
+      .now .ln {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+      .now .ln:after {
+        content: '';
+        height: 2px;
+        flex: 1;
+        background: var(--primary);
+      }
+      .hi {
+        animation: hi 1.6s ease-out both;
+      }
+      @keyframes hi {
+        from {
+          background: var(--brand-subtle);
+        }
+      }
+      /* 상세 머리 */
+      .dh {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 64px;
+        padding: 8px 8px 8px 4px;
+        position: sticky;
+        top: 0;
+        background: var(--card);
+        z-index: 10;
+      }
+      .dh h1 {
+        flex: 1;
+        min-width: 0;
+        padding-inline: 4px;
+      }
+      .dh.nb {
+        padding-left: 28px;
+      }
+      .dc {
+        padding: 0 16px 40px;
+      }
+      .two .dc {
+        padding: 8px 32px 48px;
+      }
+      .lnk {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 44px;
+        color: var(--brand-deep);
+        font-weight: 600;
+      }
+      .lnk svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .lnk:hover span {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      /* 방문: 예정에서 실제로 */
+      .flow {
+        position: relative;
+        padding-top: 8px;
+      }
+      .step {
+        position: relative;
+        padding: 0 0 24px 32px;
+      }
+      .step:last-child {
+        padding-bottom: 0;
+      }
+      .step:before {
+        content: '';
+        position: absolute;
+        left: 5px;
+        top: 16px;
+        bottom: -4px;
+        width: 3px;
+        background: var(--border);
+      }
+      .step:last-child:before {
+        display: none;
+      }
+      .step:after {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 3px;
+        width: 13px;
+        height: 13px;
+        border-radius: 9px;
+        border: 3px solid var(--input);
+        background: var(--card);
+      }
+      .step.p:after {
+        border-color: var(--info);
+        background: var(--info);
+      }
+      .step.p:before {
+        background: var(--info);
+      }
+      .step.o:after {
+        border-color: var(--warning);
+        background: var(--warning);
+      }
+      .step.o:before {
+        background: var(--warning);
+      }
+      .step.d:after {
+        border-color: var(--input);
+        background: var(--input);
+      }
+      .step.d:before {
+        background: var(--input);
+      }
+      .step dt {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 20px;
+      }
+      .step dd {
+        margin-top: 4px;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .memo {
+        margin-top: 32px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border);
+      }
+      .memo p {
+        margin-top: 8px;
+        white-space: pre-line;
+        max-width: 38em;
+      }
+      .box {
+        background: var(--inset);
+        border-radius: 16px;
+        padding: 16px;
+        margin-top: 8px;
+      }
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+      .field > input,
+      .field > textarea {
+        width: 100%;
+        min-width: 0;
+        min-height: 48px;
+        border: 1px solid var(--input);
+        border-radius: 10px;
+        background: var(--card);
+        padding: 0 16px;
+        font-size: 0.875rem;
+        font-weight: 400;
+      }
+      .field > textarea {
+        min-height: 120px;
+        padding-block: 12px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .field > [aria-invalid='true'] {
+        border-color: var(--danger);
+      }
+      .field ::placeholder,
+      ::placeholder {
+        color: var(--text-tertiary);
+        opacity: 1;
+      }
+      .fe {
+        color: var(--danger);
+        font-size: 0.8125rem;
+        line-height: 1.46;
+      }
+      .v {
+        container-type: inline-size;
+      }
+      @media (max-width: 767px) {
+        .week {
+          margin-inline: -14px;
+        }
+      }
+      /* 고객: 끊기지 않는 줄 */
+      .cg {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .cx {
+        order: 1;
+      }
+      .nx {
+        order: 2;
+      }
+      .mm {
+        order: 3;
+      }
+      .hs {
+        order: 4;
+      }
+      .thr {
+        position: relative;
+        padding-left: 32px;
+      }
+      .thr:before {
+        content: '';
+        position: absolute;
+        left: 5px;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--border);
+      }
+      .nx {
+        padding-top: 32px;
+      }
+      .nx:before {
+        top: 44px;
+        background: var(--info);
+      }
+      .nx.ov:before {
+        background: var(--warning);
+      }
+      .nx.none:before {
+        background: var(--border);
+      }
+      .nd {
+        z-index: 1;
+        position: absolute;
+        left: 0;
+        width: 13px;
+        height: 13px;
+        border-radius: 9px;
+        border: 3px solid var(--input);
+        background: var(--card);
+      }
+      .nx > .nd {
+        top: 38px;
+        border-color: var(--info);
+        background: var(--info);
+      }
+      .nx.ov > .nd {
+        border-color: var(--warning);
+        background: var(--warning);
+      }
+      .nx.none > .nd {
+        border-color: var(--input);
+        background: var(--card);
+      }
+      .key {
+        display: block;
+        border-radius: 12px;
+        margin: 4px -12px 0;
+        padding: 8px 12px;
+        transition: background-color 120ms;
+      }
+      .key .t-con {
+        margin-top: 4px;
+      }
+      @media (hover: hover) {
+        .key:hover,
+        .hs a:hover {
+          background: var(--inset);
+        }
+      }
+      .more {
+        margin-top: 8px;
+      }
+      .more li a {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0 12px;
+        min-height: 44px;
+        margin-inline: -12px;
+        padding: 4px 12px;
+        border-radius: 10px;
+        color: var(--brand-deep);
+        font-weight: 600;
+      }
+      .more li time {
+        font-weight: 400;
+      }
+      .nowc {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 24px 0 0;
+        padding-left: 0;
+        color: var(--brand-deep);
+        font-size: 0.75rem;
+        font-weight: 700;
+        position: relative;
+      }
+      .nowc .nd {
+        position: relative;
+        border-color: var(--primary);
+        background: var(--primary);
+        margin-right: 11px;
+      }
+      .nowc:after {
+        content: '';
+        height: 2px;
+        flex: 1;
+        background: var(--primary);
+      }
+      .hs {
+        padding-top: 24px;
+      }
+      .hs > ol {
+        margin-top: 4px;
+      }
+      .hs li {
+        position: relative;
+      }
+      .hs li .nd {
+        left: -32px;
+        top: 17px;
+        border-color: var(--input);
+        background: var(--input);
+      }
+      .hs li.x .nd {
+        background: var(--card);
+      }
+      .hs li:last-child:after {
+        content: '';
+        position: absolute;
+        left: -28px;
+        top: 30px;
+        bottom: 0;
+        width: 5px;
+        background: var(--card);
+      }
+      .hs li a {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        min-height: 44px;
+        padding: 12px;
+        margin-inline: -12px;
+        border-radius: 10px;
+        transition: background-color 120ms;
+      }
+      .hs li.x .tt {
+        color: var(--text-secondary);
+        text-decoration: line-through;
+      }
+      .cx {
+        padding-top: 16px;
+      }
+      .cx p.t-read,
+      .mm p {
+        color: var(--text-body);
+      }
+      .cx p.t-read {
+        margin-top: 4px;
+      }
+      .mm {
+        padding-top: 24px;
+      }
+      .mm p {
+        margin-top: 4px;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+      }
+      .big .mm p {
+        display: block;
+      }
+      .nn {
+        position: relative;
+        margin-top: 24px;
+      }
+      .nn > .nd {
+        left: -32px;
+        top: 6px;
+        border-color: var(--info);
+        background: var(--info);
+      }
+      .nn.ov > .nd {
+        border-color: var(--warning);
+        background: var(--warning);
+      }
+      .nx.none .nn > .nd {
+        border-color: var(--input);
+        background: var(--card);
+      }
+      .nx.fm {
+        padding-top: 12px;
+      }
+      .nx.fm > .nd {
+        top: 24px;
+        border-color: var(--primary);
+        background: var(--card);
+      }
+      .nx.fm:before {
+        top: 30px;
+      }
+      /* 폼 */
+      .form {
+        padding: 16px 0 8px;
+        display: grid;
+        gap: 20px;
+      }
+      .form .fhd {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        align-items: start;
+      }
+      .kinds {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        border: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      .kinds legend {
+        padding: 0 0 8px;
+      }
+      .kinds label {
+        min-height: 44px;
+        border-radius: 10px;
+        background: var(--control);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        font-weight: 600;
+        cursor: pointer;
+        min-width: 0;
+      }
+      .kinds label:has(:checked) {
+        background: var(--brand-subtle);
+        color: var(--brand-deep);
+        box-shadow: inset 0 0 0 2px var(--primary);
+      }
+      .kinds label:has(:focus-visible) {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      .kinds input {
+        width: 20px;
+        height: 20px;
+        accent-color: var(--primary);
+        flex: none;
+        outline: none;
+      }
+      .fa {
+        scroll-margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .enter {
+        animation: rise 200ms ease-out both;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+      }
+      @media (max-width: 639px) {
+        .fa .btn {
+          flex: 1;
+        }
+      }
+      /* 고객 명부 */
+      .roll li + li {
+        border-top: 1px solid var(--border);
+      }
+      .roll a {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 16px;
+        min-height: 56px;
+        align-content: center;
+        padding: 12px;
+        margin-inline: -12px;
+        border-radius: 10px;
+        transition: background-color 120ms;
+        scroll-margin: 120px 0;
+      }
+      .roll a .sm {
+        grid-column: 1/-1;
+      }
+      @media (hover: hover) {
+        .roll a:hover {
+          background: var(--control);
+        }
+      }
+      .roll a[aria-current] {
+        background: var(--brand-subtle);
+        box-shadow: inset 0 0 0 2px var(--primary);
+      }
+      .roll a[aria-current] * {
+        color: var(--brand-deep);
+      }
+      .roll a[aria-current] .nm {
+        font-weight: 700;
+      }
+      .empty {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        text-align: center;
+        padding: 40px 24px;
+      }
+      .empty > svg {
+        width: 2rem;
+        height: 2rem;
+        color: var(--danger);
+      }
+      .sk {
+        background: var(--control);
+        border-radius: 6px;
+        display: block;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .sk {
+          animation: pul 2s ease-in-out infinite;
+        }
+      }
+      @keyframes pul {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .toast {
+        position: fixed;
+        z-index: 30;
+        background: var(--surface-overlay);
+        border-radius: 12px;
+        box-shadow: var(--overlay-shadow);
+        padding: 12px 16px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-weight: 600;
+        pointer-events: none;
+        animation: rise 200ms ease-out both;
+      }
+      .toast svg {
+        color: var(--success);
+      }
+      .toast.bye {
+        opacity: 0;
+        transition: opacity 120ms ease-in;
+      }
+      dialog {
+        border: 0;
+        border-radius: 24px;
+        margin: auto;
+        width: calc(100% - 32px);
+        max-width: 384px;
+        padding: 24px;
+        background: var(--card);
+        color: var(--foreground);
+        box-shadow: var(--overlay-shadow);
+        animation: rise 280ms ease-out both;
+      }
+      dialog::backdrop {
+        background: var(--scrim);
+      }
+      .da {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 24px;
+        flex-wrap: wrap;
+      }
+      /* 제품이 승인하면 */
+      .maybe {
+        border: 1px dashed var(--input);
+        border-radius: 12px;
+        padding: 12px;
+        margin-top: 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .maybe > .tag {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation-duration: 120ms !important;
+        }
+        .enter,
+        .toast,
+        dialog {
+          animation-name: fade !important;
+        }
+        .sk,
+        .hi {
+          animation: none !important;
+        }
+        .hi {
+          background: var(--brand-subtle);
+        }
+        @keyframes fade {
+          from {
+            opacity: 0;
+          }
+        }
+      }
+
+      .row .hd .nm,
+      .fhd > div,
+      .dh h1 {
+        overflow-wrap: anywhere;
+      }
+      .fhd > div {
+        min-width: 0;
+      }
+
+      .two:not(.sel) .list .pad {
+        padding-inline: max(24px, calc((100% - 960px) / 2));
+      }
+      .two .open > .dh,
+      .two .open > .dc {
+        max-width: 720px;
+        margin-inline: auto;
+        padding-inline: 24px;
+      }
+      .two .open .dh h1 {
+        padding-inline: 0;
+      }
+      .dh .btn.text:last-child {
+        margin-right: -4px;
+      }
+      .two .dh .btn.text:last-child {
+        margin-right: -12px;
+      }
+      .row a.nm {
+        position: relative;
+        z-index: 2;
+        color: var(--brand-deep);
+        padding-block: 11px;
+        margin-block: -11px;
+        min-width: 44px;
+        border-radius: 6px;
+      }
+      @media (hover: hover) {
+        .row a.nm:hover {
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+      }
+      .row a.nm.t-page {
+        padding-block: 7px;
+        margin-block: -7px;
+      }
+      .row > time.t-body {
+        width: 4.5714em;
+      }
+      .row.next > time.t-page {
+        width: 2.909em;
+      }
+      .l2 {
+        display: flex;
+        gap: 8px;
+        min-width: 0;
+      }
+      .l2 .tt {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .l2 .nt {
+        flex: 1 1 30%;
+        min-width: 0;
+      }
+      .row:not(.done):not(.x) .l2 {
+        display: block;
+      }
+      .big .l2 {
+        display: block;
+      }
+      @media (min-width: 1180px) and (orientation: landscape) {
+        .two:not(.sel) .row .in {
+          display: grid;
+          grid-template-columns: 240px minmax(0, 1fr) auto;
+          column-gap: 24px;
+          align-content: center;
+        }
+        .two:not(.sel) .row :is(.hd, .l2) {
+          display: contents;
+        }
+        .two:not(.sel) .row .nm {
+          grid-area: 1/1;
+          justify-self: start;
+          margin-right: 0;
+        }
+        .two:not(.sel) .row .st {
+          grid-area: 1/3/3/4;
+          align-self: center;
+        }
+        .two:not(.sel) .row .tt {
+          grid-area: 2/1;
+        }
+        .two:not(.sel) .row .nt {
+          grid-area: 1/2/3/3;
+          align-self: center;
+          margin: 0;
+          -webkit-line-clamp: 2;
+        }
+        .two:not(.sel) .roll a {
+          grid-template-columns: 240px minmax(0, 1fr) 13.5em;
+          column-gap: 24px;
+          align-items: baseline;
+        }
+        .two:not(.sel) .roll a .sm {
+          grid-area: 1/2;
+        }
+        .two:not(.sel) .roll a .rc {
+          grid-area: 1/3;
+        }
+      }
+      .rc {
+        color: var(--text-tertiary);
+      }
+      /* 상태 한 벌: 예정·정리 필요·취소됨·기록됨 모두 배지 */
+      .badge.done {
+        background: none;
+        padding-inline: 0;
+        color: var(--text-secondary);
+      }
+      /* 방문: 처리 묶음(시각 + 주 행동 + 보조) 다음에 메모 */
+      .pane.v2 {
+        display: flex;
+        flex-direction: column;
+      }
+      .v2 > * {
+        flex: none;
+        width: 100%;
+      }
+      .v2 > .dc {
+        flex: 1 0 auto;
+      }
+      .work {
+        background: var(--inset);
+        border-radius: 16px;
+        padding: 16px;
+        margin-top: 8px;
+        display: grid;
+        gap: 16px;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .work .flow {
+        padding: 0;
+      }
+      .step {
+        padding: 0 0 16px;
+      }
+      .step:before,
+      .step:after {
+        display: none;
+      }
+      .flow.pair .step {
+        padding-left: 28px;
+      }
+      .flow.pair .step:after {
+        display: block;
+        background: var(--input);
+      }
+      .flow.pair .step:first-child:before {
+        display: block;
+        background: var(--input);
+      }
+      .flow .step:last-child {
+        padding-bottom: 0;
+      }
+      .work .sec {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        margin: -4px -12px -8px;
+      }
+      .work .box {
+        background: none;
+        padding: 16px 0 0;
+        margin: 0;
+        border-radius: 0;
+        border-top: 1px solid var(--border);
+      }
+      .work .go .btn {
+        min-width: 120px;
+      }
+      .memo {
+        margin: 0;
+        border: 0;
+        padding: 32px 0 24px;
+      }
+      .memo .t-read {
+        font-size: 1.125rem;
+        line-height: 1.6;
+        font-weight: 400;
+        color: var(--text-body);
+      }
+      @container (min-width:480px) {
+        .lay-b .work {
+          grid-template-columns: minmax(0, 1fr) auto;
+          padding: 20px 24px;
+        }
+        .lay-b .work > .go {
+          align-self: center;
+        }
+        .lay-b .work > :is(.sec, .box) {
+          grid-column: 1/-1;
+        }
+      }
+      @container (min-width:600px) {
+        .lay-a {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 248px;
+          gap: 0 32px;
+        }
+        .lay-a > .memo {
+          grid-area: 1/1;
+          padding-top: 8px;
+        }
+        .lay-a > .work {
+          grid-area: 1/2;
+          align-self: start;
+        }
+        .lay-a > .wide {
+          grid-column: 1/-1;
+        }
+        .lay-a .go .btn {
+          width: 100%;
+        }
+      }
+      .dock {
+        position: sticky;
+        bottom: 0;
+        z-index: 12;
+        background: var(--card);
+        border-top: 1px solid var(--border);
+        padding: 12px 16px;
+      }
+      .dock .btn {
+        width: 100%;
+      }
+      .pane {
+        scroll-padding-top: 80px;
+      }
+      .pane.has {
+        scroll-padding: 80px 0 96px;
+      }
+      .big .pane.has {
+        scroll-padding-bottom: 180px;
+      }
+      /* 고객: 사람(맥락·메모) → 끊기지 않는 한 줄(다음 → 지금 → 지난 기록) */
+      .side .bar {
+        min-height: 44px;
+      }
+      .cx {
+        padding: 0;
+      }
+      .mm {
+        padding-top: 12px;
+      }
+      .sx {
+        padding-top: 16px;
+      }
+      @container (min-width:600px) {
+        .cg {
+          grid-template-columns: minmax(0, 1fr) 208px;
+          column-gap: 32px;
+        }
+        .main {
+          grid-area: 1/1;
+        }
+        .side {
+          grid-area: 1/2;
+          padding-top: 8px;
+        }
+        .nx {
+          padding-top: 8px;
+        }
+        .nx > .nd {
+          top: 14px;
+        }
+        .nx:before {
+          top: 20px;
+        }
+        .mm,
+        .sx {
+          padding-top: 24px;
+        }
+      }
+      .side .more {
+        margin-top: 0;
+      }
+      .side .more li a {
+        display: block;
+        padding-block: 6px;
+      }
+      .side .more li a > * {
+        display: block;
+      }
+      /* 폼 저장 줄은 항상 닿는다 */
+      .fa {
+        position: sticky;
+        bottom: 0;
+        z-index: 11;
+        background: var(--card);
+        padding-block: 12px;
+        flex-wrap: nowrap;
+        margin-bottom: -8px;
+        border-top: 1px solid var(--border);
+      }
+      .fa [role='status']:empty {
+        display: none;
+      }
+      .big .fa {
+        flex-wrap: wrap;
+      }
+      .notice {
+        scroll-margin-bottom: 84px;
+      }
+      .btn.busy:disabled {
+        opacity: 1;
+      }
+      .spin {
+        width: 1rem;
+        height: 1rem;
+        border-radius: 99px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .spin {
+          animation: sp 1s linear infinite;
+        }
+      }
+      @keyframes sp {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (max-height: 480px) and (max-width: 767px) {
+        .fm .nav {
+          display: none;
+        }
+        .fm .dh {
+          position: static;
+        }
+        .fm .pane {
+          scroll-padding-top: 16px;
+        }
+      }
+      .ann {
+        border: 1px dashed var(--input);
+        border-radius: 6px;
+        padding: 1px 6px;
+        font-size: 0.75rem;
+        line-height: 1.417;
+        font-weight: 600;
+        color: var(--text-secondary);
+        grid-column: 1/-1;
+        justify-self: start;
+      }
+      .step:after {
+        box-sizing: border-box;
+      }
+      .bar h1 {
+        white-space: nowrap;
+      }
+      .row .hd a.nm {
+        min-width: 44px;
+      }
+      .row a.nm.t-body {
+        padding-block: 12px;
+        margin-block: -12px;
+      }
+      .tb {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      [data-pane='schedule'] {
+        overflow-anchor: none;
+      }
+      @media (max-width: 479px) {
+        .stick .bar {
+          flex-wrap: wrap;
+          row-gap: 0;
+        }
+        .tb {
+          display: contents;
+        }
+        .stick .bar h1 {
+          margin-right: auto;
+        }
+        .stick [data-today] {
+          order: 9;
+          flex: 0 0 100%;
+          justify-content: flex-start;
+          padding: 0;
+        }
+      }
+      :is(.go, .dock) .btn.subtle {
+        box-shadow: inset 0 0 0 1px var(--brand-border);
+      }
+      .big .open .dh {
+        position: static;
+      }
+      @media (max-width: 479px) {
+        .stick [data-today]:hover {
+          background: none;
+          text-decoration: underline;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="tool" role="region" aria-label="시안 안내">
+      <span class="t-lab">시안 · 가상 데이터 · 제품 반영 승인 아님</span
+      ><button class="o" data-tool aria-expanded="false" aria-controls="tp">시안 도구</button>
+      <div class="panel" id="tp" hidden></div>
+    </div>
+    <div class="app"></div>
+    <div id="toast" role="status"></div>
+    <dialog id="leave" aria-labelledby="lt" aria-describedby="ld">
+      <h2 class="t-sec" id="lt">작성 중인 내용이 사라져요</h2>
+      <p class="t-body c2" id="ld" style="margin-top: 8px">지금 나가면 입력한 내용을 잃어요.</p>
+      <div class="da">
+        <button class="btn neutral" data-stay>계속 작성</button
+        ><button class="btn danger" data-leave>나가기</button>
+      </div>
+    </dialog>
+    <script>
+      const NOW = new Date(2026, 11, 23, 14, 20),
+        TK = '2026-12-23';
+      const I = {
+        cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+        users:
+          '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+        left: '<path d="m15 18-6-6 6-6"/>',
+        right: '<path d="m9 18 6-6-6-6"/>',
+        alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+        ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      };
+      const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"]/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+      const LONG =
+        '집에서 하는 운동을 하루 두 번에서 한 번으로 줄이기로 함. 아침에는 시간이 없다고 해서 저녁 식사 뒤로 옮김.\n오래 앉아 있는 날에는 한 시간마다 일어나는 알림을 쓰기로 했고, 다음 방문 때 실제로 며칠이나 지켰는지 함께 확인하기로 함. 가족이 저녁에 같이 해 주기로 해서 그 부분도 다시 물어보기.';
+      const C = [
+        [
+          'c1',
+          '박지우',
+          '평일 오후를 편하게 여기고, 집에서 할 일을 적어 주면 잘 지켜요.',
+          '12-16',
+          '설명은 짧게, 할 일은 종이에 적어 드리기.',
+        ],
+        ['c2', '최하린', '저녁 운동을 이어 가고 있어요.', '12-16', '전화보다 문자를 편하게 여김.'],
+        ['c3', '김민서', '오래 앉아 일해서 중간에 일어나는 습관을 만들고 있어요.', '12-09', ''],
+        ['c4', '김민서', '', null, ''],
+        ['c5', '이도윤', '걷기 기록을 직접 적어 와요.', '12-23', ''],
+        ['c6', '오지호', '첫 상담에서 주말 오전을 원했어요.', '12-23', ''],
+        ['c7', '한예은', '계단 오르기를 천천히 늘리고 있어요.', '12-23', ''],
+        ['c8', '정서준', '일정이 자주 바뀌어 전날 확인이 필요해요.', '12-02', ''],
+        ['c9', '강유나', '저녁 시간만 가능해요.', '12-08', '주차 자리를 미리 안내하기.'],
+        [
+          'c10',
+          '알렉산드라 페르난데스 데 라 크루스',
+          '가족과 함께 방문해요. 설명은 천천히, 중요한 내용은 한 번 더 확인하는 편을 좋아해요.',
+          '12-10',
+          LONG,
+        ],
+        ['c11', '문태오', '한 달에 한 번 확인해요.', '11-24', ''],
+        ['c12', '윤서아', '', '11-03', ''],
+        ['c13', '황보한별나라우주찬란미르', '', '11-02', ''],
+      ].map(([id, name, ctx, last, memo]) => ({
+        id,
+        name,
+        ctx,
+        last: last && '2026-' + last,
+        memo,
+      }));
+      const T = (d, t) => `2026-${d}T${t}`;
+      let seq = 100;
+      const E = [];
+      const ev = (c, st, d, t, title, note = '', act) =>
+        E.push({
+          id: 'e' + (E.length + 1),
+          c,
+          st,
+          at: T(d, t),
+          oc: act ? T(d, act) : st === 'D' ? T(d, t) : null,
+          title,
+          note,
+        });
+      ev(
+        'c5',
+        'D',
+        '12-23',
+        '09:00',
+        '걷기 기록 확인',
+        '이번 주는 닷새 걸음. 다음에는 시간대도 함께 적어 오기로 함.',
+        '09:05',
+      );
+      ev('c3', 'P', '12-23', '10:00', '집 운동 점검', '중간에 일어나기를 며칠 지켰는지 묻기.');
+      ev(
+        'c6',
+        'D',
+        '12-23',
+        '11:00',
+        '첫 방문 상담',
+        '주말 오전에 올 수 있는지 다시 확인하기로 함.',
+        '11:10',
+      );
+      ev('c7', 'D', '12-23', '13:30', '경과 이야기', '계단은 하루 한 번으로 유지.');
+      ev(
+        'c1',
+        'P',
+        '12-23',
+        '15:00',
+        '운동 횟수 조정',
+        '하루 두 번이 무리였는지 먼저 묻기. 저녁으로 옮기는 방법도 함께 이야기하기.',
+      );
+      ev('c2', 'P', '12-23', '16:00', '저녁 운동 점검', '저녁 시간이 계속 괜찮은지 확인.');
+      ev('c8', 'X', '12-23', '16:30', '경과 이야기', '고객 요청으로 취소.');
+      ev('c4', 'P', '12-23', '17:30', '첫 방문 상담');
+      ev('c9', 'P', '12-22', '17:30', '저녁 운동 점검', '집에서 한 운동을 하나씩 같이 해 보기.');
+      ev('c2', 'D', '12-22', '10:00', '전화 상담', '운동 시간을 저녁으로 옮김.');
+      ev('c6', 'P', '12-24', '10:00', '생활 습관 상담');
+      ev(
+        'c10',
+        'P',
+        '12-24',
+        '14:00',
+        '가족과 함께하는 집 운동 상담과 다음 달 방문 계획 정하기',
+        LONG,
+      );
+      ev('c8', 'P', '12-28', '11:00', '경과 이야기');
+      ev('c7', 'P', '12-30', '14:00', '계단 오르기 점검');
+      ev('c1', 'P', '12-30', '15:00', '한 주 뒤 확인');
+      ev('c1', 'D', '12-16', '15:00', '집 운동 정하기', '집 운동을 하루 두 번으로 정함.', '15:05');
+      ev('c1', 'D', '12-09', '15:00', '앉는 자세 이야기', '오래 앉은 날에 더 불편하다고 함.');
+      ev('c1', 'X', '12-05', '11:00', '전화 상담');
+      ev('c1', 'D', '12-02', '14:00', '첫 방문 상담', '평일 오후 방문을 원함.');
+      ev('c3', 'D', '12-09', '10:00', '앉는 습관 이야기', '한 시간마다 일어나 보기로 함.');
+      ev('c2', 'D', '12-16', '16:00', '운동 시간 정하기', '저녁 식사 뒤에 하기로 함.');
+      ev('c9', 'D', '12-08', '17:30', '첫 방문 상담', '저녁만 가능.');
+      ev('c10', 'D', '12-10', '14:00', '첫 방문 상담', '가족과 함께 방문.');
+      ev('c8', 'D', '12-02', '11:00', '첫 방문 상담');
+      ev('c11', 'D', '11-24', '10:00', '한 달 확인');
+      ev('c12', 'D', '11-03', '10:00', '첫 방문 상담');
+      for (const m of ['02', '03', '04', '05', '06', '07', '08', '09', '10'])
+        ev('c11', 'D', m + '-20', '10:00', '한 달 확인');
+      const BUSY = [...Array(20)].map((_, i) => {
+        const s = T('12-23', String(8 + (i >> 1)).padStart(2, '0') + (i % 2 ? ':30' : ':00')),
+          past = i < 13,
+          st = i === 9 || i === 15 ? 'X' : past && i !== 4 ? 'D' : 'P';
+        return {
+          id: 'b' + i,
+          c: C[i % C.length].id,
+          st,
+          at: s,
+          oc: st === 'D' ? s : null,
+          title: ['집 운동 점검', '경과 이야기', '생활 습관 상담'][i % 3],
+          note: i % 4 ? '' : '지난번에 정한 횟수 확인.',
+        };
+      });
+      const OV2 = [
+        ['12-21', '15:00', '운동 횟수 확인'],
+        ['12-18', '15:00', '집 운동 점검'],
+      ].map(([d, t, title], i) => ({
+        id: 'o' + i,
+        c: 'c1',
+        st: 'P',
+        at: T(d, t),
+        oc: null,
+        title,
+        note: '',
+      }));
+      const roster = () => (G.state === 'empty' ? [] : G.state === 'one' ? C.slice(0, 1) : C);
+      const cust = (id) => C.find((c) => c.id === id),
+        evt = (id) => E.find((e) => e.id === id) || [...BUSY, ...OV2].find((e) => e.id === id);
+      const D = (s) => new Date(s.length > 10 ? s : s + 'T12:00'),
+        W = '일월화수목금토',
+        p2 = (n) => String(n).padStart(2, '0');
+      const co = (e) => (e.st === 'D' ? e.oc : e.at),
+        hm = (s) => s.slice(11, 16),
+        dk = (s) => s.slice(0, 10);
+      const fd = (s) => {
+        const d = D(s);
+        return `${d.getFullYear() === 2026 ? '' : d.getFullYear() + '년 '}${d.getMonth() + 1}월 ${d.getDate()}일 (${W[d.getDay()]})`;
+      };
+      const fh = (s) =>
+        fd(s).replace(/(\d+년 )?(.+)/, (m, y, x) => `${y ? `<i>${y.trim()}</i> ` : ''}<i>${x}</i>`);
+      const tm = (s, cls = '', f = fh(s) + ' <i>' + hm(s) + '</i>') =>
+        `<time class="${cls}" datetime="${s}">${f}</time>`;
+      const over = (e) => e.st === 'P' && D(e.at) < NOW,
+        by = (a, b) => (co(a) < co(b) ? -1 : co(a) > co(b) ? 1 : a.id < b.id ? -1 : 1);
+      const kd = (e) => (e.st === 'P' ? (over(e) ? 'o' : 'p') : e.st === 'X' ? 'x' : 'done');
+      const stat = (e) =>
+        ({
+          o: '<span class="badge over">정리 필요</span>',
+          x: '<span class="badge">취소됨</span>',
+          p: '<span class="badge plan">예정</span>',
+          done: '<span class="badge done">기록됨</span>',
+        })[kd(e)];
+
+      const $ = (s, r = document) => r.querySelector(s),
+        $$ = (s, r = document) => [...r.querySelectorAll(s)];
+      let keep = null,
+        G = { theme: 'light', state: 'ready', propose: false, names: false, save: 'ok' },
+        R = {},
+        sel = TK,
+        ui = {},
+        scroll = {},
+        foc = null,
+        hot = null,
+        form = null,
+        agendaTo = TK,
+        prev = '';
+      function parse() {
+        const [h, q] = location.hash.slice(1).split('?');
+        const u = new URLSearchParams(q);
+        for (const k of ['theme', 'state', 'save']) if (u.get(k)) G[k] = u.get(k);
+        G.lay = u.get('lay') || G.lay || 'b';
+        for (const k of ['propose', 'names']) if (u.has(k)) G[k] = u.get(k) === '1';
+        const s = h.split('/').filter(Boolean);
+        return {
+          k: s[0] || 'schedule',
+          id: s[1],
+          from: u.get('from') || 'schedule',
+          add: u.get('add') === '1',
+          occ: u.get('occ') === '1',
+          edit: u.get('edit') === '1',
+        };
+      }
+      const two = () => innerWidth >= 1180 && innerWidth > innerHeight;
+      const url = (p, o = {}) => {
+        const q = new URLSearchParams(o).toString();
+        return '#/' + p + (q ? '?' + q : '');
+      };
+      const row = (e, next, curId) => {
+        const c = cust(e.c),
+          k = kd(e),
+          id = 'r' + e.id,
+          past = k === 'done' || k === 'x',
+          z = next ? 't-page' : past ? 't-body' : 't-con';
+        return `<li class="row ${k} ${next ? 'next' : ''} ${curId === e.id ? 'cur' : ''} ${hot === e.id ? 'hi' : ''}" id="${id}">
+<button class="hit" data-go="${url('event/' + e.id)}" data-f="hit-${e.id}" aria-label="일정 상세 열기: ${esc(c.name)}, ${esc(e.title)}" aria-describedby="${id}t ${id}s" ${curId === e.id ? 'aria-current="true"' : ''}></button>
+<time id="${id}t" class="${z}" datetime="${co(e)}">${hm(co(e))}</time><span class="rail"></span>
+<div class="in"><div class="hd"><a class="nm ${z}" href="${url('customers/' + c.id)}" aria-label="고객 ${esc(c.name)}">${esc(c.name)}</a><span class="st" id="${id}s">${stat(e)}${k === 'o' ? '<span class="sr">예정 시각 지남</span>' : ''}</span></div>
+<div class="l2"><p class="tt ${next ? 't-con' : 't-sup'} ${past ? 'c3 one' : 'c2'}">${esc(e.title)}</p>${e.note ? `<p class="nt t-sup c3 one">${esc(e.note)}</p>` : ''}</div></div></li>`;
+      };
+      const nowRow =
+        '<li class="now" aria-label="지금 14:20"><time datetime="2026-12-23T14:20">14:20</time><span class="dot"></span><span class="ln">지금</span></li>';
+      function weekOf(k) {
+        const d = D(k);
+        d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+        return [...Array(7)].map((_, i) => {
+          const x = new Date(d);
+          x.setDate(d.getDate() + i);
+          return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`;
+        });
+      }
+      const events = () =>
+        G.state === 'over2'
+          ? [...E, ...OV2]
+          : G.state === 'busy'
+            ? [...E.filter((e) => dk(co(e)) !== TK), ...BUSY]
+            : G.state === 'noevt'
+              ? []
+              : G.state === 'one'
+                ? E.filter((e) => e.c === 'c1')
+                : G.state === 'empty'
+                  ? []
+                  : G.state === 'emptyday'
+                    ? E.filter((e) => dk(co(e)) !== TK)
+                    : E;
+      function schedule() {
+        const L = events(),
+          ov = L.filter(over).sort(by).reverse(),
+          cur = R.k === 'event' && R.from === 'schedule' ? R.id : null,
+          ready = !['loading', 'error'].includes(G.state);
+        const days = [...new Set([...L.map((e) => dk(co(e))), TK, sel])].sort();
+        const nx = L.filter((e) => e.st === 'P' && !over(e) && dk(e.at) === TK).sort(by)[0];
+        let body = '';
+        if (G.state === 'loading')
+          body = `<div role="status" aria-busy="true" class="pad day" style="padding-top:16px"><div class="bar" style="min-height:26px;padding-bottom:8px;flex-wrap:wrap"><p class="t-sec">${fd(TK)} <span style="color:var(--brand-deep)">오늘</span></p><p class="t-sup c2">일정을 불러오는 중</p></div><ol aria-hidden="true">${[1, 2, 3, 4].map(() => `<li class="row"><time class="t-con"><span class="sk" style="height:20px"></span></time><span class="rail" style="background:var(--control)"></span><div class="in"><span class="sk" style="height:20px;width:88px"></span><span class="sk" style="height:16px;width:55%;margin-top:4px"></span><span class="sk" style="height:16px;width:80%;margin-top:4px"></span></div></li>`).join('')}</ol></div>`;
+        else if (G.state === 'error')
+          body = err(
+            '일정을 불러오지 못했어요',
+            '연결이 불안정해 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+          );
+        else if (G.state === 'empty')
+          body = `<div class="empty"><div><p class="t-con">먼저 고객을 추가해 주세요</p><p class="t-sup c2" style="margin-top:6px">첫 고객을 추가하면 일정을 시작할 수 있어요.</p></div><a class="btn strong" href="#/etc">첫 고객 추가</a></div>`;
+        else if (!L.length)
+          body = `<div class="empty"><div><p class="t-con">아직 일정이 없어요</p><p class="t-sup c2" style="margin-top:6px">고객에서 일정을 추가할 수 있어요</p></div><a class="btn subtle" href="#/customers">고객 보기</a></div>`;
+        else
+          body = `<p class="pad t-sup c2" style="padding-top:16px">예정된 일정과 기록을 시간순으로 확인해요.</p><div class="agenda pad">${days
+            .map((k) => {
+              const xs = L.filter((e) => dk(co(e)) === k).sort(by),
+                t = k === TK;
+              let out = '',
+                put = !t;
+              for (const e of xs) {
+                if (!put && co(e) > T('12-23', '14:20')) {
+                  out += nowRow;
+                  put = true;
+                }
+                out += row(e, t && e === nx, cur);
+              }
+              if (!put) out += nowRow;
+              return `<section class="day ${t ? '' : 'off'}" data-day="${k}"><h2 class="${t ? 't-sec' : 't-con'}" tabindex="-1" data-soft>${fd(k)}${t ? ' <span style="color:var(--brand-deep)">오늘</span>' : ''}</h2>${xs.length ? '' : `<p class="t-sup c2" style="padding-block:8px">이 날짜에는 일정이 없어요</p>`}<ol>${out}</ol></section>`;
+            })
+            .join('')}</div>`;
+        const m =
+          G.propose && ready
+            ? `<div class="maybe" inert><span class="tag">◇ 제품이 승인하면: 다음 일정 없는 고객 띠</span><div class="bar"><span class="t-body">다음 일정 없는 고객 ${C.filter((c) => !E.some((e) => e.c === c.id && e.st === 'P' && !over(e))).length}명</span>${ic('right')}</div></div>${two() && !cur ? '<div class="maybe" inert><span class="tag">◇ 제품이 승인하면: PC에서 다음 방문 미리 열기</span></div>' : ''}`
+            : '';
+        return `<section class="pane list" data-pane="schedule" aria-label="일정"><div class="stick pad"><div class="bar"><h1 class="t-page" tabindex="-1">일정</h1><span class="tb"><button class="btn sm text" data-today hidden>오늘로 돌아가기</button>${ready && ov.length ? `<button class="cue t-lab" data-cue>정리 필요한 일정 ${ov.length}개${ic('right')}</button>` : ''}<a class="btn sm subtle" href="#/new" data-f="new">+ 일정</a></span></div>
+${m}
+<nav aria-label="주간 일정"><ol class="week">${weekOf(sel)
+          .map((k) => {
+            const d = D(k),
+              h = L.some((e) => dk(co(e)) === k),
+              t = k === TK;
+            return `<li><button data-date="${k}" aria-pressed="${k === sel}" ${k === sel ? 'aria-current="date"' : ''} aria-label="${W[d.getDay()]} ${d.getDate()}${t ? ', 오늘' : ''}${h ? ', 일정 있음' : ''}"><span class="t-lab wd">${W[d.getDay()]}</span><span class="t-con">${d.getDate()}</span><span class="dots">${h ? '<b></b>' : ''}${t ? '<i></i>' : ''}</span></button></li>`;
+          })
+          .join('')}</ol></nav></div>${body}</section>`;
+      }
+      const err = (a, b) =>
+        `<div class="empty" role="alert">${ic('alert')}<div><p class="t-con">${a}</p>${b ? `<p class="t-sup c2" style="margin-top:6px">${b}</p>` : ''}</div><button class="btn subtle" data-retry>다시 시도</button></div>`;
+      const head = (title, back, label, trail = '') =>
+        `<header class="dh ${two() && back !== 'keep' ? 'nb' : ''}">${two() ? '' : `<a class="btn icon quiet" href="${back}" data-back aria-label="${label}">${ic('left')}</a>`}<h1 class="t-page" tabindex="-1">${title}</h1>${trail}</header>`;
+      function eventPane() {
+        const e = evt(R.id);
+        if (!e) return miss();
+        const c = cust(e.c),
+          k = kd(e),
+          same = e.st === 'D' && e.at === e.oc,
+          o = ui.occ,
+          x = ui.cancel;
+        if (G.state === 'loading')
+          return `<section class="pane open" data-pane="detail">${head('<span class="sk" style="height:28px;width:180px"></span>', '#/schedule', '일정으로 돌아가기')}<div class="dc" role="status" aria-busy="true"><p class="t-body c2">일정을 불러오는 중</p><span class="sk" style="height:28px;width:220px;margin-top:32px"></span><span class="sk" style="height:72px;margin-top:32px;max-width:400px"></span></div></section>`;
+        if (G.state === 'error')
+          return `<section class="pane open" data-pane="detail">${err('일정을 불러오지 못했어요', '연결이 불안정해 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.')}</section>`;
+        const back = R.from === 'customers' ? url('customers/' + c.id) : '#/schedule';
+        const busy =
+          '<span role="status" class="t-sup c2" data-busy style="margin-right:auto;align-self:center"></span>';
+        const goBtn = `<button class="btn ${k === 'o' ? 'strong' : 'subtle'}" data-occ-open data-f="occ">기록 완료</button>`;
+        const occ = o
+          ? `<div class="box enter" data-occ><h2 class="t-con">실제 발생 시각을 확인해 주세요</h2><label class="field t-lab c2" style="margin-top:12px">실제<input id="occ" type="datetime-local" value="${e.at}" required></label><div class="acts" style="justify-content:flex-end">${busy}<button class="btn sm quiet" data-occ-close>닫기</button><button class="btn sm strong" data-occ-ok>확인</button></div></div>`
+          : '';
+        const st = (lab, t, big) =>
+            `<div class="step"><dt>${lab}</dt><dd class="${big ? 't-key' : 't-body c2'}">${tm(t)}</dd></div>`,
+          L = (s) => `<span class="t-lab c2">${s}</span>`;
+        let flow,
+          pair = false;
+        if (e.st === 'P')
+          flow =
+            st((k === 'o' ? L('예정') : '') + stat(e), e.at, 1) +
+            (k === 'o' ? '<p class="t-sup warn">예정 시각 지남</p>' : '');
+        else if (e.st === 'X') flow = st(L('예정') + stat(e), e.at, 1);
+        else if (same) flow = st(L('시간') + stat(e), e.oc, 1);
+        else if (!e.at) flow = st(L('실제') + stat(e), e.oc, 1);
+        else {
+          pair = true;
+          flow = st(L('예정'), e.at) + st(L('실제') + stat(e), e.oc, 1);
+        }
+        const cxl = x
+          ? `<div class="box enter" role="group" aria-labelledby="cxt"><h2 class="t-con" id="cxt">이 일정을 취소 처리할까요?</h2><p class="t-body c2" style="margin-top:8px">취소 처리하면 되돌릴 수 없어요. 예정 시각(${tm(e.at)})은 취소됨 일정에 그대로 남아요.</p><div class="acts" style="justify-content:flex-end">${busy}<button class="btn sm neutral" data-cx-close>닫기</button><button class="btn sm danger" data-cx-ok>취소 처리 확정</button></div></div>`
+          : '';
+        const sec =
+          e.st === 'X'
+            ? ''
+            : `<div class="sec"><a class="btn sm text" href="#/etc">${e.st === 'P' ? '미리 준비하기' : '기록에 대해 질문'}</a>${e.st === 'P' ? `<button class="btn sm quiet" data-cx-open data-f="cx" aria-expanded="${!!x}">취소 처리</button>` : ''}</div>`;
+        const nxt = G.propose
+          ? `<div class="maybe wide" inert><span class="tag">◇ 제품이 승인하면: 방문에서 메모 바로 쓰기</span><label class="field t-con">이번 메모<textarea placeholder="필요한 내용을 남겨 주세요." style="min-height:72px"></textarea></label></div><div class="maybe wide" inert><span class="tag">◇ 제품이 승인하면: 다음 일정 바로 잡기, 그날 일정 함께 보기</span><div class="bar"><span class="t-body">12월 30일 (수) · 이미 14:00 한예은</span><span class="btn sm subtle">일정 추가</span></div></div><div class="maybe wide" inert><span class="tag">◇ 제품이 승인하면: 다음 방문 바로 가기</span><div class="bar"><span class="t-body">16:00 최하린</span>${ic('right')}</div></div>`
+          : '';
+        const can = e.st === 'P' && !o && !x && !form,
+          dock = can && !two();
+        return `<section class="pane open v2 ${dock || form ? 'has' : ''}" data-pane="detail" aria-label="선택한 일정">${head(esc(e.title), back, '일정으로 돌아가기', e.st !== 'X' && !form ? `<button class="btn sm text" data-edit data-f="edit">수정</button>` : '')}<div class="dc v">
+<a class="lnk t-sec" href="${url('customers/' + c.id)}" data-f="cust"><span class="sr">고객 </span><span>${esc(c.name)}</span>${ic('right')}</a>
+${form ? formHtml(c) : `<div class="lay-${G.lay}"><div class="work"><dl class="flow ${pair ? 'pair' : ''}">${flow}</dl>${can && two() ? `<div class="go">${goBtn}</div>` : ''}${occ}${cxl || (o ? '' : sec)}<div id="acterr" style="grid-column:1/-1" hidden></div></div><section class="memo"><h2 class="t-sec">메모</h2>${e.note ? `<p class="t-read">${esc(e.note)}</p>` : `<p class="t-body c2">아직 남긴 메모가 없어요. 수정에서 남길 수 있어요.</p>`}</section>${nxt}</div>`}
+</div>${dock ? `<div class="dock">${goBtn}</div>` : ''}</section>`;
+      }
+      function formHtml(c) {
+        const f = form,
+          ed = f.edit,
+          o = f.kind === 'D';
+        const l = o ? '기록 시각' : '예정 시각';
+        return `<form class="form ${f.shown ? '' : 'enter'}" novalidate aria-busy="${!!f.saving}" data-form><div class="fhd"><div><h2 class="t-sec">${ed ? '일정 수정' : '일정 추가'}</h2><p class="t-sup c2">${esc(c.name)} 고객</p></div><button type="button" class="btn sm quiet" data-form-close ${f.saving ? 'disabled' : ''}>닫기</button></div>
+${
+  !ed && !f.fixed
+    ? `<fieldset class="kinds"><legend class="t-con">기록 방식</legend>${[
+        ['P', '예정으로 추가'],
+        ['D', '지금 기록'],
+      ]
+        .map(
+          ([v, n]) =>
+            `<label><input type="radio" name="kind" value="${v}" ${f.kind === v ? 'checked' : ''} ${f.saving ? 'disabled' : ''}><span>${n}</span></label>`,
+        )
+        .join('')}</fieldset>`
+    : ''
+}
+<label class="field t-con">제목<input name="title" value="${esc(f.title)}" placeholder="예: 계약 갱신 상담" autocomplete="off" ${f.saving ? 'readonly' : ''}></label>
+<div class="field"><label class="t-con" for="ft">${l}</label><input id="ft" name="time" type="datetime-local" value="${f.time}" ${f.saving ? 'readonly' : ''} aria-invalid="${!!f.terr}" ${f.terr ? 'aria-describedby="fte"' : ''}>${f.terr ? `<p class="fe" id="fte" role="alert">${f.terr}</p>` : ''}${ed && o && evt(f.edit).at ? '<p class="t-meta c2">원래 예정 시각은 기록에 보존돼요.</p>' : ''}</div>
+<label class="field t-con">메모<textarea name="note" placeholder="필요한 내용을 남겨 주세요." ${f.saving ? 'readonly' : ''}>${esc(f.note)}</textarea></label>
+${f.error ? `<div class="notice d" role="alert">${ic('alert')}<p>${f.error}</p></div>` : ''}
+<div class="fa"><span role="status" class="t-sup c2">${f.saving ? '저장하는 중이에요.' : ''}</span><button class="btn strong ${f.saving ? 'busy' : ''}" ${f.saving ? 'disabled' : ''} data-submit>${f.saving ? '<span class="spin"></span>' : ''}${ed ? '저장' : '일정 추가'}</button></div></form>`;
+      }
+      function customers() {
+        const cur =
+            R.k === 'customers'
+              ? R.id
+              : R.from === 'customers' && R.k === 'event'
+                ? evt(R.id)?.c
+                : null,
+          wide = two() && !cur;
+        let b;
+        if (G.state === 'loading')
+          b = `<div role="status" aria-busy="true"><p class="t-sup c2" style="padding-block:8px">고객 정보를 불러오는 중이에요</p><ul class="roll" aria-hidden="true">${[1, 2, 3, 4, 5].map(() => `<li style="min-height:70px;padding-block:12px"><span class="sk" style="height:20px;width:72px"></span><span class="sk" style="height:16px;width:60%;margin-top:6px"></span></li>`).join('')}</ul></div>`;
+        else if (G.state === 'error')
+          b = err('연결이 불안정해 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.');
+        else if (G.state === 'empty')
+          b = `<div class="empty"><div><p class="t-con">아직 고객이 없어요</p><p class="t-sup c2" style="margin-top:6px">첫 고객을 추가하고 일정을 시작해 보세요.</p></div><a class="btn strong" href="#/etc">첫 고객 추가</a></div>`;
+        else
+          b = `<ul class="roll">${roster()
+            .map(
+              (c) =>
+                `<li><a href="${url('customers/' + c.id)}" id="k${c.id}" data-f="k-${c.id}" ${cur === c.id ? 'aria-current="true"' : ''}><span class="nm t-con">${esc(c.name)}</span>${c.last && !G.names ? `<span class="rc t-sup">최근 연락 ${tm(c.last, '', fd(c.last))}</span>` : ''}${c.ctx && !G.names ? `<span class="sm t-sup c2"><span class="one">${esc(c.ctx)}</span></span>` : ''}${G.names && roster().filter((x) => x.name === c.name).length > 1 ? '<span class="ann">구분 불가 · 제품 결정 필요</span>' : ''}</a></li>`,
+            )
+            .join('')}</ul>`;
+        const m = G.propose
+          ? `<div class="maybe" inert><span class="tag">◇ 제품이 승인하면: 이름으로 찾기</span><label class="field"><span class="sr">이름으로 찾기</span><input placeholder="이름으로 찾기"></label></div>`
+          : '';
+        return `<section class="pane list" data-pane="customers" aria-label="고객 목록"><div class="pad" style="padding-block:12px 32px"><div class="bar"><h1 class="t-page" tabindex="-1">고객</h1>${G.state === 'empty' ? '' : `<a class="btn sm subtle" href="#/etc">+ 고객 추가</a>`}</div><p class="t-sup c2" style="padding-bottom:16px">내가 관리하는 고객 목록이에요.</p>${m}${b}</div></section>`;
+      }
+      function customerPane() {
+        const c = cust(R.id);
+        if (!c) return miss();
+        const L = (G.state === 'over2' ? [...E, ...OV2] : E).filter((e) => e.c === c.id),
+          up = [...L.filter(over).sort(by), ...L.filter((e) => e.st === 'P' && !over(e)).sort(by)],
+          hs = L.filter((e) => e.st !== 'P')
+            .sort(by)
+            .reverse(),
+          hv = ui.more ? hs : hs.slice(0, 8),
+          n = up[0],
+          o = n && over(n),
+          oc = L.filter(over).length;
+        const H = head(
+            esc(c.name),
+            '#/customers',
+            '고객 목록으로 돌아가기',
+            (two() ? `<a class="btn sm neutral" href="#/etc">AI에게 물어보기</a>` : '') +
+              `<a class="btn sm text" href="#/etc">고객 정보 수정</a>`,
+          ),
+          ask = `<a class="btn sm neutral" href="#/etc">AI에게 물어보기</a>`;
+        const ld = G.state === 'loading';
+        const bad = G.state === 'error';
+        const add = form
+          ? ''
+          : `<div class="acts"><button class="btn subtle" data-add data-f="add">일정 추가</button></div>`;
+        const sk = `<div role="status" aria-busy="true" style="margin-top:12px"><p class="t-sup c2">일정을 불러오는 중</p><span class="sk" style="height:22px;width:120px;margin-top:4px"></span><span class="sk" style="height:28px;width:200px;margin-top:4px"></span></div>`;
+        const key = ld
+          ? sk
+          : bad
+            ? ''
+            : n
+              ? `<a class="key" href="${url('event/' + n.id, { from: 'customers' })}" data-f="hit-${n.id}" aria-label="일정 상세 열기: ${esc(n.title)}">${stat(n)}<h3 class="t-con">${esc(n.title)}</h3>${tm(n.at, 't-key')}</a>${o ? `<p class="t-sup c2">예정 시각이 지났어요. 실제로 진행했다면 기록 완료로 정리해 주세요.</p><div class="acts"><a class="btn strong" href="${url('event/' + n.id, { from: 'customers', occ: 1 })}">기록 완료</a></div>` : ''}`
+              : '<p class="t-body c2" style="margin-top:8px">다음 일정 없음</p>';
+        const more =
+          !ld && !bad && up.length > 1
+            ? `<div class="more"><p class="t-sup c3">이후 예정 ${up.length - 1}건</p><ul>${up
+                .slice(1)
+                .map(
+                  (e) =>
+                    `<li><a href="${url('event/' + e.id, { from: 'customers' })}" class="t-body" aria-label="일정 상세 열기: ${esc(e.title)}"><span>${over(e) ? stat(e) + ' ' : ''}${esc(e.title)}</span>${tm(e.at)}</a></li>`,
+                )
+                .join('')}</ul></div>`
+            : '';
+        const HS = `${bad ? '' : `<section class="thr hs" aria-labelledby="hsh"><h2 class="t-sec" id="hsh">타임라인</h2>${ld ? `<ol aria-hidden="true">${[1, 2, 3].map(() => `<li><span class="nd" style="border-color:var(--control);background:var(--control)"></span><div style="padding-block:12px"><span class="sk" style="height:20px;width:45%"></span><span class="sk" style="height:16px;width:30%;margin-top:6px"></span></div></li>`).join('')}</ol>` : hs.length ? `<ol>${hv.map((e) => `<li class="${e.st === 'X' ? 'x' : ''}"><span class="nd"></span><a href="${url('event/' + e.id, { from: 'customers' })}" data-f="hit-${e.id}" aria-label="일정 상세 열기: ${esc(e.title)}"><span class="tt t-con">${esc(e.title)}</span>${stat(e)}${tm(co(e), 't-sup c3')}${G.propose && e.note ? `<span class="t-sup c2" style="grid-column:1/-1;border:1px dashed var(--input);border-radius:6px;padding:4px 8px">◇ ${esc(e.note)}</span>` : ''}</a></li>`).join('')}</ol>${hv.length < hs.length ? '<div class="acts"><button class="btn neutral" data-more>더보기</button></div>' : ''}` : '<p class="t-body c2" style="margin-top:8px">아직 기록이 없어요.</p>'}</section>`}`;
+        const cx = c.ctx && !G.names,
+          SIDE = `<div class="side">${two() ? (cx ? '<h2 class="t-lab c2">고객 맥락</h2>' : '') : `<div class="bar"><h2 class="t-lab c2">${cx ? '고객 맥락' : ''}</h2>${ask}</div>`}${cx ? `<section class="cx"><p class="t-read">${esc(c.ctx)}</p><p class="t-meta c3" style="margin-top:4px">마지막 업데이트: ${tm(c.last || TK, '', fd(c.last || TK))}</p></section>` : ''}${c.memo ? `<section class="mm"><h2 class="t-lab c2">메모</h2><p class="t-read">${esc(c.memo)}</p></section>` : ''}${two() && more ? `<section class="sx">${more}</section>` : ''}${form && two() ? HS : ''}</div>`;
+        return `<section class="pane open ${form ? 'has' : ''}" data-pane="detail" aria-label="고객 상세">${H}<div class="dc v"><div class="cg">${two() ? '' : SIDE}
+<div class="main"><section class="thr nx ${bad || ld || !n ? 'none' : o ? 'ov' : ''} ${form ? 'fm' : ''}" aria-labelledby="nxh"><span class="nd"></span>${form ? formHtml(c) + `<div class="nn ${o ? 'ov' : ''}"><span class="nd"></span>` : ''}<div class="bar" style="min-height:26px;flex-wrap:wrap"><h2 class="t-sec" id="nxh" tabindex="-1" data-soft>다음 일정</h2>${oc && !ld ? `<span class="t-sup warn" style="font-weight:600">정리 필요 ${oc}건</span>` : ''}</div>
+${bad ? `<div class="box"><p role="alert" class="t-body" style="color:var(--danger);font-weight:600">연결이 불안정해 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.</p><div class="acts"><button class="btn subtle" data-retry>다시 시도</button></div></div>` : ''}
+${G.state === 'stale' || G.state === 'partial' ? `<div class="notice w" role="status" style="margin-top:8px">${ic('alert')}<p>${G.state === 'stale' ? '최신 일정을 확인하지 못해 이전에 불러온 내용을 표시해요.' : '전체 일정을 불러오지 못해 확인된 일정만 표시해요.'}</p></div>` : ''}${key + add + (two() ? '' : more)}${form ? '</div>' : ''}
+<p class="nowc" style="margin-left:-32px"><span class="nd"></span>지금 ${tm(TK, '', fd(TK))}</p></section>
+${form && two() ? '' : HS}</div>
+${two() ? SIDE : ''}</div></div></section>`;
+      }
+      function createPane() {
+        return `<section class="pane open ${form ? 'has' : ''}" data-pane="detail" aria-label="일정 추가">${head('일정 추가', '#/schedule', '일정으로 돌아가기')}<div class="dc">${
+          form && form.c
+            ? formHtml(cust(form.c))
+            : !roster().length
+              ? `<div class="empty"><div><p class="t-con">먼저 고객을 추가해 주세요</p><p class="t-sup c2" style="margin-top:6px">첫 고객을 추가하면 일정을 시작할 수 있어요.</p></div><a class="btn strong" href="#/etc">첫 고객 추가</a></div>`
+              : `<h2 class="t-sec">대상 고객 선택</h2><p class="t-sup c2" style="margin-top:4px">일정을 추가할 고객을 선택해 주세요.</p><div role="group" aria-label="대상 고객 선택" style="display:grid;gap:8px;margin-top:16px">${roster()
+                  .map(
+                    (c) =>
+                      `<button class="btn neutral" style="justify-content:flex-start;text-align:left;padding-block:8px" data-pickc="${c.id}">${esc(c.name)}</button>`,
+                  )
+                  .join('')}</div>`
+        }</div></section>`;
+      }
+      const miss = () =>
+        `<section class="pane open" data-pane="detail"><div class="empty"><h1 class="t-con" tabindex="-1">페이지를 찾을 수 없어요</h1><p class="t-sup c2">요청한 경로가 이 앱에 없어요.</p><a class="btn subtle" href="#/schedule">홈으로 이동</a></div></section>`;
+      const etc = () =>
+        `<section class="pane open" data-pane="detail"><div class="empty"><h1 class="t-con" tabindex="-1">이번 시안에 없는 화면이에요</h1><p class="t-sup c2">대표 5화면만 만들었어요. 이 화면은 현행 제품 그대로예요.</p><button class="btn subtle" data-hist>돌아가기</button></div></section>`;
+      function render() {
+        document.documentElement.className =
+          (G.theme === 'dark' ? 'dark ' : '') +
+          (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20 ? 'big' : '');
+        $$('[data-pane]').forEach(
+          (p) => (scroll[p.dataset.pane + (p.dataset.pane === 'detail' ? prev : '')] = p.scrollTop),
+        );
+        const cu = R.k === 'customers' || (R.k === 'event' && R.from === 'customers'),
+          t = two(),
+          d = R.k === 'event' || R.k === 'new' || (R.k === 'customers' && R.id) || R.k === 'etc';
+        const det =
+          R.k === 'event'
+            ? eventPane
+            : R.k === 'new'
+              ? createPane
+              : R.k === 'etc'
+                ? etc
+                : customerPane;
+        const tab = (h, i, n, a) =>
+          `<li><a href="${h}" ${a ? 'aria-current="page"' : ''}><i>${ic(i)}</i><span>${n}</span></a></li>`;
+        const an = t
+            ? R.k === 'event' && R.from === 'schedule'
+              ? '#r' + R.id
+              : R.k === 'customers' && R.id
+                ? '#k' + R.id
+                : keep
+            : null,
+          y0 = an && $(an)?.getBoundingClientRect().top;
+        $('.app').className = 'app ' + (t ? 'two ' : '') + (d ? 'sel ' : '') + (form ? 'fm' : '');
+        $('.app').innerHTML =
+          `<nav class="nav" aria-label="주요 탐색"><ul>${tab('#/schedule', 'cal', '일정', !cu && R.k !== 'etc')}${tab('#/customers', 'users', '고객', cu)}${tab('#/etc', 'user', '계정', false)}</ul></nav><main>${t || !d ? (cu ? customers() : schedule()) : ''}${d ? det() : ''}</main>`;
+        const key = location.hash.split('?')[0] + (R.from || '');
+        $$('[data-pane]').forEach((p) => {
+          const v = scroll[p.dataset.pane + (p.dataset.pane === 'detail' ? key : '')];
+          if (v) p.scrollTop = v;
+        });
+        prev = key;
+        if (y0 != null && $(an)) {
+          const p = $(an).closest('.pane');
+          p.scrollTop += $(an).getBoundingClientRect().top - y0;
+        }
+        if (form) form.shown = true;
+        lock = Date.now() + 150;
+        spy();
+      }
+      let lock = 0;
+      function jump(k, id, f) {
+        const pane = $('[data-pane=schedule]');
+        if (!pane) return;
+        const el = id ? $('#r' + id) : $(`[data-day="${k}"] h2`);
+        if (!el) return;
+        lock = Date.now() + 150;
+        todayBtn();
+        const st = $('.stick').offsetHeight,
+          y = el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+        pane.scrollTop = id
+          ? Math.max(0, y - st - Math.max(16, (pane.clientHeight - st - el.offsetHeight) / 2))
+          : y - st - 16;
+        const nx = $('.row.next', pane);
+        if (!id && k === TK && nx) {
+          const over = nx.getBoundingClientRect().bottom + 12 - pane.getBoundingClientRect().bottom;
+          if (over > 0)
+            pane.scrollTop += Math.min(
+              over,
+              Math.max(
+                0,
+                nx.getBoundingClientRect().top - pane.getBoundingClientRect().top - st - 8,
+              ),
+            );
+        }
+        if (f) (id ? $('.hit', el) : el).focus({ preventScroll: true });
+        todayBtn();
+      }
+      const todayBtn = () => {
+        const p = $('[data-pane=schedule]'),
+          b = $('[data-today]');
+        if (!p || !b || !$('[data-day]')) return;
+        const s = $('.stick'),
+          h = s.offsetHeight;
+        b.hidden = sel === TK;
+        p.scrollTop += s.offsetHeight - h;
+      };
+      function mark(k) {
+        if (k === sel) return;
+        sel = k;
+        const w = weekOf(k);
+        if ($(`[data-date="${k}"]`))
+          ($$('[data-date]').forEach((b) => {
+            const on = b.dataset.date === k;
+            b.setAttribute('aria-pressed', on);
+            on ? b.setAttribute('aria-current', 'date') : b.removeAttribute('aria-current');
+          }),
+            todayBtn());
+        else {
+          const f = document.activeElement?.dataset?.date;
+          render();
+          if (f) $(`[data-date="${k}"]`)?.focus();
+        }
+      }
+      function spy() {
+        const p = $('[data-pane=schedule]');
+        if (!p) return;
+        p.onscroll = () => {
+          todayBtn();
+          if (Date.now() < lock) return;
+          const y = p.getBoundingClientRect().top + $('.stick').offsetHeight + 60;
+          let k = null;
+          for (const s of $$('[data-day]', p))
+            if (s.getBoundingClientRect().top <= y) k = s.dataset.day;
+          if (p.scrollTop + p.clientHeight >= p.scrollHeight - 1)
+            k = $$('[data-day]', p).at(-1)?.dataset.day;
+          if (k) mark(k);
+        };
+        todayBtn();
+      }
+      const dirty = () =>
+        form &&
+        (form.saving ||
+          (form.edit
+            ? form.title !== form.o.title || form.note !== form.o.note || form.time !== form.o.time
+            : form.title.trim() || form.note.trim()));
+      let pend = null,
+        lastHash = '',
+        force = false;
+      function guard(go, cancel) {
+        if (!dirty() || force) return go();
+        pend = { go, cancel, f: document.activeElement };
+        const d = $('#leave');
+        d.showModal();
+        $('[data-stay]').focus();
+      }
+      function route() {
+        const h = location.hash || '#/schedule';
+        if (dirty() && !force && h !== lastHash) {
+          const want = h;
+          history.replaceState(null, '', lastHash);
+          return guard(() => {
+            location.hash = want;
+          });
+        }
+        if (!hot) {
+          clearTimeout(tt);
+          $('#toast').innerHTML = '';
+        }
+        force = false;
+        const was = R,
+          first = !lastHash;
+        lastHash = h;
+        R = parse();
+        if ((!first && was.k + was.id !== R.k + R.id) || first) {
+          form = null;
+          ui = {};
+        }
+        if (R.occ && evt(R.id)?.st === 'P') ui.occ = true;
+        if (R.k === 'customers' && R.id && R.add) open_({});
+        if (R.edit && R.k === 'event') edit_();
+        if (R.k === 'event' && R.from === 'schedule' && evt(R.id)) sel = dk(co(evt(R.id)));
+        keep =
+          was.k === 'event' && was.from === 'schedule'
+            ? '#r' + was.id
+            : was.k === 'customers' && was.id
+              ? '#k' + was.id
+              : null;
+        tools();
+        render();
+        keep = null;
+        if (first) {
+          if (R.k === 'schedule' || two()) jump(sel);
+          return;
+        }
+        if (G.quiet) {
+          G.quiet = false;
+          return;
+        }
+        if (R.occ) return $('#occ')?.focus();
+        if (hot) {
+          jump(null, hot, R.k === 'schedule');
+          if (R.k !== 'schedule') {
+            $(`[data-f="hit-${hot}"]`)?.focus();
+          }
+          hot = null;
+          setTimeout(() => $('.hi')?.classList.remove('hi'), 1600);
+          return;
+        }
+        const f =
+          R.k === 'schedule' && was.k === 'event'
+            ? `[data-f="hit-${was.id}"]`
+            : R.k === 'schedule' && was.k === 'new'
+              ? '[data-f=new]'
+              : R.k === 'customers' && !R.id && was.k === 'customers'
+                ? `[data-f="k-${was.id}"]`
+                : R.k === 'customers' && R.id && was.k === 'event' && was.from === 'customers'
+                  ? `[data-f="hit-${was.id}"]`
+                  : null;
+        if (R.k === 'schedule' && was.k !== 'event' && was.k !== 'new') jump(sel);
+        const to = f && $(f);
+        if (to) return to.focus({ preventScroll: !!(R.k === 'schedule') && inView(to) });
+        const pane = $('[data-pane=detail]') || $('.pane');
+        if (pane.dataset.pane === 'detail' && was.k + was.id !== R.k + R.id) pane.scrollTop = 0;
+        $('h1', pane)?.focus({ preventScroll: true });
+      }
+      const inView = (e) => {
+        const r = e.getBoundingClientRect();
+        return r.top > 200 && r.bottom < innerHeight - 60;
+      };
+      function open_(o) {
+        form = {
+          c: R.id || o.c,
+          kind: 'P',
+          title: '',
+          time: o.time || '2026-12-23T15:00',
+          note: '',
+          ...o,
+        };
+      }
+      function edit_() {
+        const e = evt(R.id);
+        form = {
+          edit: e.id,
+          c: e.c,
+          kind: e.st,
+          title: e.title,
+          time: co(e),
+          note: e.note,
+          o: { title: e.title, time: co(e), note: e.note },
+        };
+      }
+      const MSG = {
+        conf: '최신 일정 상태와 충돌했어요. 화면을 새로 확인해 주세요.',
+        gone: '요청한 고객 또는 일정이 더 이상 존재하지 않아요.',
+        deny: '이 작업에 접근할 수 없어요. 현재 데이터는 보존돼요.',
+        bad: '입력 내용을 확인해 주세요.',
+        net: '저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 같은 내용으로 다시 저장해도 두 번 저장되지 않아요.',
+        srv: '서버 오류로 저장 결과를 확인하지 못했어요. 입력은 그대로 있어요. 다시 저장하기 전에 최신 상태를 먼저 확인해 주세요.',
+      };
+      const take = () => {
+        const s = G.save;
+        G.save = 'ok';
+        tools();
+        return s;
+      };
+      function submit() {
+        const f = form;
+        if (f.saving) return;
+        f.terr = f.error = null;
+        const l = f.kind === 'D' ? '기록 시각을 입력해 주세요.' : '예정 시각을 입력해 주세요.';
+        if (!f.time) f.terr = l;
+        else if (!f.edit && f.kind === 'P' && D(f.time) <= NOW)
+          f.terr = '지난 시각으로는 새 일정을 저장할 수 없어요. 예정 시각을 다시 골라 주세요.';
+        if (f.terr) {
+          render();
+          return $('#ft').focus();
+        }
+        f.saving = true;
+        render();
+        $('[data-form]').tabIndex = -1;
+        $('[data-form]').dataset.soft = '';
+        $('[data-form]').focus({ preventScroll: true });
+        setTimeout(() => {
+          f.saving = false;
+          if (form !== f) return;
+          const r = take();
+          if (r !== 'ok') {
+            f.error = MSG[r];
+            render();
+            $('.form .notice').scrollIntoView({ block: 'nearest' });
+            $('[data-submit]').focus({ preventScroll: true });
+            return;
+          }
+          let e;
+          if (f.edit) {
+            e = evt(f.edit);
+            e.title = f.title.trim() || '일정';
+            e.note = f.note.trim();
+            e.st === 'D' ? (e.oc = f.time) : (e.at = f.time);
+          } else {
+            e = {
+              id: 'e' + ++seq,
+              c: f.c,
+              st: f.kind,
+              at: f.kind === 'D' ? null : f.time,
+              oc: f.kind === 'D' ? f.time : null,
+              title: f.title.trim() || '일정',
+              note: f.note.trim(),
+            };
+            E.push(e);
+          }
+          form = null;
+          const inl = R.k === 'customers';
+          if (inl) {
+            render();
+            $('[data-f=add]')?.focus();
+          } else back(e);
+          if (!f.edit) toast(fd(co(e)) + ' ' + hm(co(e)) + ' 일정을 저장했어요.');
+        }, 900);
+      }
+      function back(e) {
+        hot = e.id;
+        sel = dk(co(e));
+        force = true;
+        location.hash = R.from === 'customers' ? url('customers/' + e.c) : '#/schedule';
+      }
+      let tt;
+      function toast(m) {
+        clearTimeout(tt);
+        const b = $('#toast');
+        const own = ($('[data-pane=detail]') || $('.pane')).getBoundingClientRect(),
+          wide = innerWidth >= 768,
+          w = wide ? Math.min(own.width - 32, 360) : own.width - 32,
+          n = $('.nav').getBoundingClientRect();
+        b.innerHTML = `<p class="toast t-body" style="left:${own.left + (own.width - w) / 2}px;width:${w}px;bottom:${wide ? 16 : innerHeight - n.top + 8}px">${ic('ok')}${m}</p>`;
+        tt = setTimeout(() => {
+          b.firstChild?.classList.add('bye');
+          tt = setTimeout(() => (b.innerHTML = ''), 120);
+        }, 6000);
+      }
+      function act(kind) {
+        const e = evt(R.id),
+          btns = $$('[data-occ] button,[data-cx-ok],[data-cx-close]');
+        if (ui.busy) return;
+        const v = $('#occ')?.value;
+        if (kind === 'occ' && !v) return $('#occ').focus();
+        ui.busy = true;
+        btns.forEach((b) => (b.disabled = true));
+        const ok = $('[data-occ-ok],[data-cx-ok]'),
+          bz = $('[data-busy]');
+        ok.classList.add('busy');
+        ok.insertAdjacentHTML('afterbegin', '<span class="spin"></span>');
+        bz.textContent = '저장하는 중이에요.';
+        $('#acterr').hidden = true;
+        setTimeout(() => {
+          ui.busy = false;
+          const r = take();
+          if (r !== 'ok') {
+            btns.forEach((b) => (b.disabled = false));
+            ok.classList.remove('busy');
+            $('.spin', ok).remove();
+            bz.textContent = '';
+            const m =
+              kind === 'cx' && r !== 'bad'
+                ? '일정이 취소됐는지 확인하지 못했어요. 일정 상태를 다시 불러와 확인해 주세요.'
+                : MSG[r];
+            $('#acterr').innerHTML =
+              `<div class="notice d" role="alert">${ic('alert')}<p>${m}</p></div>`;
+            $('#acterr').hidden = false;
+            ok.focus({ preventScroll: true });
+            $('#acterr').scrollIntoView({ block: 'nearest' });
+            return;
+          }
+          if (kind === 'occ') {
+            e.st = 'D';
+            e.oc = v;
+          } else e.st = 'X';
+          back(e);
+        }, 600);
+      }
+      document.addEventListener('click', (ev) => {
+        const t = (s) => ev.target.closest(s);
+        let x;
+        if (!t('.tool') && !$('.panel').hidden) panel(false);
+        if ((x = t('[data-go]'))) {
+          ev.preventDefault();
+          location.hash = x.dataset.go;
+          return;
+        }
+        if ((x = t('[data-date]'))) {
+          const k = x.dataset.date;
+          if (k !== sel) {
+            sel = k;
+            const f = true;
+            render();
+            $(`[data-date="${k}"]`).focus({ preventScroll: true });
+          }
+          jump(k);
+          return;
+        }
+        if (t('[data-today]')) {
+          sel = TK;
+          render();
+          jump(TK, null, true);
+          return;
+        }
+        if (t('[data-cue]')) {
+          const e = events().filter(over).sort(by).at(-1);
+          sel = dk(e.at);
+          render();
+          jump(null, e.id, true);
+          return;
+        }
+        if (t('[data-retry]')) {
+          G.state = 'loading';
+          tools();
+          render();
+          setTimeout(() => {
+            G.state = 'ready';
+            tools();
+            render();
+            const h = $('[data-pane=detail] h2') || $(`[data-day="${sel}"] h2`) || $('h1');
+            if ($('[data-day]')) jump(sel);
+            h?.focus({ preventScroll: true });
+            if (R.k === 'customers' && R.id) toast('일정을 다시 불러왔어요.');
+          }, 900);
+          return;
+        }
+        if (t('[data-occ-open]')) {
+          ui.occ = true;
+          ui.cancel = false;
+          render();
+          $('#occ').focus();
+          return;
+        }
+        if (t('[data-occ-close]')) {
+          ui.occ = false;
+          render();
+          $('[data-f=occ]').focus();
+          return;
+        }
+        if (t('[data-occ-ok]')) return act('occ');
+        if (t('[data-cx-open]')) {
+          ui.cancel = true;
+          ui.occ = false;
+          render();
+          $('[data-cx-close]').focus();
+          $('[data-cx-ok]').scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if (t('[data-cx-close]')) {
+          ui.cancel = false;
+          render();
+          $('[data-f=cx]').focus();
+          return;
+        }
+        if (t('[data-cx-ok]')) return act('cx');
+        if (t('[data-more]')) {
+          const n = $$('.hs li').length;
+          ui.more = true;
+          render();
+          $$('.hs li a')[n].focus();
+          return;
+        }
+        if (t('[data-edit]')) {
+          edit_();
+          render();
+          $('[name=title]').focus();
+          return;
+        }
+        if (t('[data-add]')) {
+          open_({});
+          render();
+          $('[name=title]').focus({ preventScroll: true });
+          $('[data-form]').scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if ((x = t('[data-pickc]'))) {
+          form = {
+            c: x.dataset.pickc,
+            kind: 'P',
+            fixed: true,
+            title: '',
+            note: '',
+            time: sel > TK ? sel + 'T15:00' : '2026-12-23T15:00',
+          };
+          render();
+          $('[name=title]').focus();
+          return;
+        }
+        if (t('[data-form-close]')) {
+          if (form.fixed) {
+            location.hash = '#/schedule';
+            return;
+          }
+          const f = form.edit ? 'edit' : 'add';
+          guard(() => {
+            form = null;
+            render();
+            $(`[data-f=${f}]`)?.focus();
+          });
+          return;
+        }
+        if (t('[data-hist]')) {
+          history.back();
+          return;
+        }
+        if (t('[data-stay]')) {
+          $('#leave').close();
+          pend?.f?.focus?.();
+          pend = null;
+          return;
+        }
+        if (t('[data-leave]')) {
+          $('#leave').close();
+          form = null;
+          const p = pend;
+          pend = null;
+          p?.go();
+          return;
+        }
+        if (t('[data-tool]')) panel($('.panel').hidden);
+      });
+      document.addEventListener('focusin', (e) => {
+        const f = $('.fa,.dock'),
+          p = e.target.closest?.('.pane.open');
+        if (!f || !p || f.contains(e.target)) return;
+        const d = e.target.getBoundingClientRect().bottom + 8 - f.getBoundingClientRect().top;
+        if (d > 0) p.scrollTop += d;
+      });
+      document.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
+      });
+      document.addEventListener('input', (e) => {
+        const n = e.target.name;
+        if (!form || !n) return;
+        if (n === 'kind') {
+          form.kind = e.target.value;
+          form.time = form.kind === 'D' ? '2026-12-23T14:20' : '2026-12-23T15:00';
+          form.terr = null;
+          render();
+          $('[name=kind]:checked').focus();
+        } else form[n] = e.target.value;
+      });
+      document.addEventListener('change', (e) => {
+        const k = e.target.dataset.g;
+        if (!k) return;
+        G[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        if (k !== 'save') {
+          render();
+          if ($('[data-day]')) jump(sel);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' && !e.shiftKey && e.target === $$('[data-date]').at(-1)) {
+          const n = $(`[data-day="${sel}"] .hit`);
+          if (n) {
+            e.preventDefault();
+            n.focus();
+            return;
+          }
+        }
+        if (e.key === 'Escape' && !$('.panel').hidden) {
+          panel(false);
+          $('[data-tool]').focus();
+        }
+      });
+      const panel = (o) => {
+        $('.panel').hidden = !o;
+        $('[data-tool]').setAttribute('aria-expanded', o);
+        if (o) $('.panel select').focus();
+      };
+      $('#leave').addEventListener('cancel', (e) => {
+        e.preventDefault();
+        $('[data-stay]').click();
+      });
+      const opt = (k, o) =>
+        `<select data-g="${k}">${o.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`;
+      $('.panel').innerHTML = `<label>화면 모드${opt('theme', [
+        ['light', '라이트'],
+        ['dark', '다크'],
+      ])}</label><label>화면 상태${opt('state', [
+        ['ready', '기본'],
+        ['emptyday', '빈 하루'],
+        ['empty', '고객 0명'],
+        ['noevt', '일정 0건'],
+        ['one', '고객 1명'],
+        ['busy', '하루 20건'],
+        ['over2', '정리 필요 여러 건'],
+        ['stale', '이전에 불러온 일정'],
+        ['partial', '일부만 불러옴'],
+        ['loading', '불러오는 중'],
+        ['error', '불러오기 실패'],
+      ])}</label><label>다음 저장 1회의 결과${opt('save', [
+        ['ok', '저장됨'],
+        ['bad', '거절(입력 확인)'],
+        ['net', '결과 미확인(연결)'],
+        ['srv', '결과 미확인(서버)'],
+        ['conf', '상태 충돌'],
+        ['gone', '없어진 일정'],
+        ['deny', '권한 없음'],
+      ])}</label><label class="ck"><input type="checkbox" data-g="propose">제품이 승인하면(◇) 겹쳐 보기</label><label class="ck"><input type="checkbox" data-g="names">고객 목록을 서버 연결 데이터처럼(이름만)</label>`;
+      function tools() {
+        $$('[data-g]').forEach((i) =>
+          i.type === 'checkbox' ? (i.checked = G[i.dataset.g]) : (i.value = G[i.dataset.g]),
+        );
+      }
+      let mode = two();
+      addEventListener('resize', () => {
+        if (mode !== two()) {
+          mode = two();
+          const n = document.activeElement?.name;
+          render();
+          if (n) $(`[name=${n}]`)?.focus({ preventScroll: true });
+        }
+      });
+      addEventListener('beforeunload', (e) => {
+        if (dirty()) e.preventDefault();
+      });
+      addEventListener('hashchange', route);
+      document.fonts.ready.then(() => {
+        if (location.hash.length < 3) history.replaceState(null, '', '#/schedule');
+        route();
+      });
+    </script>
+  </body>
+</html>
