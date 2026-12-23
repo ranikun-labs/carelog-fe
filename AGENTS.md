@@ -10,3 +10,7 @@
 - 코드 HEAD, base 브랜치, 테스트 명령·결과·링크가 실제 ref와 실행 근거에 맞는지 확인한다.
 - Source Merge 승인과 Production 배포 승인을 별도 Gate로 기록한다. PR 본문 작성만으로 Merge 승인을 간주하지 않는다.
 - Secret, PII, 민감한 SQL 파라미터를 본문에 기록하지 않는다. 필요한 설명에는 비식별·마스킹한 예시만 사용한다.
+
+## 시작 안내
+
+- 화면이나 디자인 작업 전에 `docs/design/carelog/product-design-profile.md`(설계 방향·미정)와 같은 폴더 `README.md`(현행 계약)를 읽는다. 시안 방향은 제품 계약이 아니다.
