@@ -469,14 +469,10 @@ export function SchedulePage({
               action={{
                 label: t('schedule.emptyCustomersFirstAction'),
                 href: buildAppCustomerCreatePath(),
-                // react-ui 0.3.0 임시 보완: h-auto, hover:* 는 0.4.0으로 올릴 때 지운다.
                 render: (props) => (
                   <Link
                     to={props.href}
-                    className={cn(
-                      props.className,
-                      'hover:bg-brand-deep mt-2 h-auto min-h-(--control-h) hover:opacity-100',
-                    )}
+                    className={cn(props.className, 'mt-2 min-h-(--control-h)')}
                     data-slot={props['data-slot']}
                     data-schedule-first-customer-cta
                     aria-label={t('schedule.emptyCustomersFirstAction')}

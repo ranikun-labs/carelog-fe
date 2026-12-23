@@ -92,10 +92,23 @@ describe('Card', () => {
         <CardFooter data-testid="footer" />
       </Card>,
     );
-    expect(screen.getByTestId('header')).toHaveClass('flex', 'flex-col', 'gap-1.5', 'p-5');
+    expect(screen.getByTestId('header')).toHaveClass(
+      'flex',
+      'flex-col',
+      'gap-[var(--layout-item-gap,6px)]',
+      'p-[var(--layout-card-padding,20px)]',
+    );
     expect(screen.getByTestId('title')).toHaveClass('type-content-title');
     expect(screen.getByTestId('description')).toHaveClass('type-supporting', 'text-text-secondary');
-    expect(screen.getByTestId('content')).toHaveClass('p-5', 'pt-0');
-    expect(screen.getByTestId('footer')).toHaveClass('flex', 'items-center', 'p-5', 'pt-0');
+    expect(screen.getByTestId('content')).toHaveClass(
+      'p-[var(--layout-card-padding,20px)]',
+      'pt-0',
+    );
+    expect(screen.getByTestId('footer')).toHaveClass(
+      'flex',
+      'items-center',
+      'p-[var(--layout-card-padding,20px)]',
+      'pt-0',
+    );
   });
 });
