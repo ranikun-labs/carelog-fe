@@ -140,6 +140,29 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  design-tokens:
+    # RPL-454: 색·글자·간격 값이 공통 디자인 기준과 새로 어긋나면 알린다. 알려진 차이는 통과한다.
+    # 외부 저장소의 코드를 실행하므로 비밀값과 패키지 권한이 없는 별도 job으로 둔다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 observed 2026-11-09
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+
+      - name: Compare product tokens with the design system
+        run: node scripts/check-design-tokens.mjs
+
   e2e:
     # RPL-493: ./e2e Playwright 전체 스위트(6개 viewport 프로젝트)를 PR 머지 게이트에서 실행한다.
     # 기존 verify job은 건드리지 않고 별도 job으로 둔다.
