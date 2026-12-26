@@ -59,6 +59,54 @@ function renderPage(props: React.ComponentProps<typeof SchedulePage> = {}) {
   );
 }
 
+describe('SchedulePage copy for the selected week', () => {
+  const truncatedNotice = '일정을 100건까지만 불러왔어요. 뒤쪽 날짜는 일부 빠졌을 수 있어요.';
+
+  it('uses the selected-week description', () => {
+    renderPage();
+    expect(screen.getByText('선택한 주의 일정과 기록을 시간순으로 확인해요.')).toBeVisible();
+    expect(screen.queryByText('예정된 일정과 기록을 시간순으로 확인해요.')).not.toBeInTheDocument();
+  });
+
+  it('names the overdue count as the selected week count, with one event', () => {
+    renderPage({ events: events.filter((event) => event.id === 'today') });
+    expect(screen.getByRole('button', { name: '선택한 주에 정리 필요 1개' })).toBeVisible();
+    expect(screen.getByText('선택한 주에 정리 필요 1개')).toBeVisible();
+  });
+
+  it('shows no overdue notice at all when nothing is overdue (no "밀린 일정 없음" claim)', () => {
+    renderPage({ events: events.filter((event) => event.id !== 'today') });
+    expect(screen.queryByText(/정리 필요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/밀린 일정/)).not.toBeInTheDocument();
+  });
+
+  it('shows the 100-event notice only when the week may be truncated', () => {
+    const { unmount } = renderPage({ events, scheduleMayBeTruncated: true });
+    expect(screen.getByText(truncatedNotice)).toBeVisible();
+    unmount();
+
+    renderPage({ events, scheduleMayBeTruncated: false });
+    expect(screen.queryByText(truncatedNotice)).not.toBeInTheDocument();
+  });
+
+  it('announces the 100-event notice as a status region', () => {
+    renderPage({ events, scheduleMayBeTruncated: true });
+    const notice = screen.getByText(truncatedNotice);
+    expect(notice.closest('[role="status"], [role="note"], [role="alert"]')).not.toBeNull();
+  });
+
+  it('words an empty date as loaded events only when the week may be truncated', () => {
+    const withoutToday = events.filter((event) => event.id !== 'today');
+    const { unmount } = renderPage({ events: withoutToday });
+    expect(screen.getByText('이 날짜에는 일정이 없어요')).toBeVisible();
+    unmount();
+
+    renderPage({ events: withoutToday, scheduleMayBeTruncated: true });
+    expect(screen.getByText('이 날짜에는 불러온 일정이 없어요')).toBeVisible();
+    expect(screen.queryByText('이 날짜에는 일정이 없어요')).not.toBeInTheDocument();
+  });
+});
+
 describe('SchedulePage', () => {
   it('renders past, today, and future sections in agenda order', () => {
     renderPage();
@@ -86,7 +134,7 @@ describe('SchedulePage', () => {
         },
       ],
     });
-    expect(screen.getByText('정리 필요한 일정 2개')).toBeVisible();
+    expect(screen.getByText('선택한 주에 정리 필요 2개')).toBeVisible();
     expect(screen.getByText('가장 최근 지난 일정')).toBeVisible();
   });
 
@@ -121,7 +169,7 @@ describe('SchedulePage', () => {
       });
       scrollTargets.length = 0;
 
-      fireEvent.click(screen.getByRole('button', { name: '정리 필요한 일정 2개' }));
+      fireEvent.click(screen.getByRole('button', { name: '선택한 주에 정리 필요 2개' }));
 
       await waitFor(() => expect(scrollTargets.at(-1)).toBe('overdue-latest'));
     } finally {

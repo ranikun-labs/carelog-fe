@@ -20,8 +20,8 @@ describe('OverdueCue', () => {
 
   it('is one notice that carries the count in its sentence, without a duplicate count badge', () => {
     const onSelect = renderCue(2);
-    const cue = screen.getByRole('button', { name: '정리 필요한 일정 2개' });
-    expect(cue).toHaveTextContent('정리 필요한 일정 2개');
+    const cue = screen.getByRole('button', { name: '선택한 주에 정리 필요 2개' });
+    expect(cue).toHaveTextContent('선택한 주에 정리 필요 2개');
     expect(cue.querySelector('[data-slot="badge"]')).toBeNull();
     fireEvent.click(cue);
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -29,6 +29,6 @@ describe('OverdueCue', () => {
 
   it('caps the displayed count at 9+', () => {
     renderCue(12);
-    expect(screen.getByRole('button', { name: '정리 필요한 일정 9+개' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '선택한 주에 정리 필요 9+개' })).toBeVisible();
   });
 });

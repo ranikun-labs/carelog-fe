@@ -55,7 +55,7 @@ describe('CustomerUpcoming', () => {
     expect(primary).toHaveTextContent('정리 필요');
     expect(primary).toHaveTextContent('overdue planned');
     expect(primary.querySelector('time')).toHaveAttribute('datetime', '2026-08-11T09:30:00+09:00');
-    expect(screen.getByText('정리 필요 1건')).toBeVisible();
+    expect(screen.getByText('확인된 일정 중 정리 필요 1건')).toBeVisible();
     expect(screen.getAllByRole('link', { name: '기록 완료' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: '기록 완료' })).toHaveAttribute(
       'href',

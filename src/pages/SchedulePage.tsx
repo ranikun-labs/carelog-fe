@@ -23,6 +23,7 @@ import { OverdueCue } from '@/components/schedule/OverdueCue';
 import { WeekStrip } from '@/components/schedule/WeekStrip';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
+import { Notice } from '@/components/ui/notice';
 import {
   buildAppCustomerCreatePath,
   buildAppCustomersPath,
@@ -48,6 +49,7 @@ export interface SchedulePageProps {
   customers?: readonly ScheduleCustomer[];
   now?: Date;
   loadState?: ScheduleLoadState;
+  scheduleMayBeTruncated?: boolean;
   onRetry?: () => void;
 }
 
@@ -74,6 +76,7 @@ export function SchedulePage({
   customers,
   now = new Date(),
   loadState,
+  scheduleMayBeTruncated,
   onRetry,
 }: SchedulePageProps) {
   const isPrimaryScrollPane = usePrimaryScrollPane();
@@ -91,6 +94,7 @@ export function SchedulePage({
   const hasNoCustomers = scheduleCustomers.length === 0;
   const sourceEvents = events ?? eventStore?.events ?? [];
   const effectiveLoadState = loadState ?? eventStore?.scheduleLoadState ?? 'ready';
+  const mayBeTruncated = scheduleMayBeTruncated ?? eventStore?.scheduleMayBeTruncated ?? false;
   const scheduleNavigation = readScheduleNavigationState(location.state);
   const todayDateKey = getDateKeyFromDate(now);
   const [localSelectedDateKey, setLocalSelectedDateKey] = useState(
@@ -513,6 +517,12 @@ export function SchedulePage({
               </div>
             ) : null}
 
+            {mayBeTruncated ? (
+              <div className="px-4 pt-4 md:px-6">
+                <Notice tone="info">{t('schedule.truncatedNotice')}</Notice>
+              </div>
+            ) : null}
+
             <div data-agenda className="mt-4 flex flex-col gap-6 px-4 pb-8 md:px-6">
               {sections.map((section) => (
                 <DateSection
@@ -522,6 +532,7 @@ export function SchedulePage({
                   now={now}
                   onOpen={openEvent}
                   highlightedEventId={highlightedEventId}
+                  mayBeTruncated={mayBeTruncated}
                 />
               ))}
             </div>

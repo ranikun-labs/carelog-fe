@@ -239,6 +239,7 @@ export interface Messages {
     today: string;
     hasEvents: string;
     overdueCueLabel: string;
+    truncatedNotice: string;
     overdueBadge: string;
     overdueMeta: string;
     todayReturn: string;
@@ -254,6 +255,7 @@ export interface Messages {
     errorDescription: string;
     retry: string;
     noEventsDate: string;
+    noLoadedEventsDate: string;
     untitled: string;
     openEvent: string;
     unknownCustomer: string;

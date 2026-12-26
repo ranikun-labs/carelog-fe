@@ -32,6 +32,9 @@ import {
 
 export type EventLoadState = 'idle' | 'loading' | 'ready' | 'error';
 
+/** 일정 주간 조회의 서버 건수 상한. 응답이 이 수에 닿으면 뒤쪽 일정이 빠졌을 수 있다. */
+export const SCHEDULE_READ_LIMIT = 100;
+
 export interface CustomerEventSnapshot {
   upcoming: readonly CustomerEvent[];
   history: readonly CustomerEvent[];
@@ -60,6 +63,8 @@ export interface EventStoreValue {
   consumeSavedNotice: (seq: number) => void;
   remoteReadsEnabled: boolean;
   scheduleLoadState: EventLoadState;
+  /** 마지막으로 반영한 주간 응답이 상한(100건)에 닿았는지. 저장·다른 고객 조회로는 바뀌지 않는다. */
+  scheduleMayBeTruncated: boolean;
   detailLoadState: EventLoadState;
   detailCustomerId: string | null;
   detailError: unknown | null;
@@ -112,6 +117,7 @@ export function EventStoreProvider({
   const [scheduleLoadState, setScheduleLoadState] = useState<EventLoadState>(
     !isExplicitPort || initialEvents !== undefined ? 'ready' : 'loading',
   );
+  const [scheduleMayBeTruncated, setScheduleMayBeTruncated] = useState(false);
   const [detailLoadState, setDetailLoadState] = useState<EventLoadState>('idle');
   const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<unknown | null>(null);
@@ -193,10 +199,15 @@ export function EventStoreProvider({
       const readGeneration = ++scheduleReadGenerationRef.current;
       const mutationEpoch = mutationEpochRef.current;
       setScheduleLoadState('loading');
+      setScheduleMayBeTruncated(false);
       setError(null);
       setErrorCode(null);
       try {
-        const events = await port.list({ from: range.from, to: range.to, limit: 100 });
+        const events = await port.list({
+          from: range.from,
+          to: range.to,
+          limit: SCHEDULE_READ_LIMIT,
+        });
         if (
           !mountedRef.current ||
           !isSessionOwner() ||
@@ -206,6 +217,7 @@ export function EventStoreProvider({
           return;
         }
         dispatch({ type: 'replace-all', events });
+        setScheduleMayBeTruncated(events.length >= SCHEDULE_READ_LIMIT);
         setScheduleLoadState('ready');
       } catch (nextError) {
         if (
@@ -440,6 +452,7 @@ export function EventStoreProvider({
       consumeSavedNotice,
       remoteReadsEnabled,
       scheduleLoadState,
+      scheduleMayBeTruncated,
       detailLoadState,
       detailCustomerId,
       detailError,
@@ -480,6 +493,7 @@ export function EventStoreProvider({
       remoteReadsEnabled,
       savedNotice,
       scheduleLoadState,
+      scheduleMayBeTruncated,
       state.events,
       state.highlightedEventId,
     ],
