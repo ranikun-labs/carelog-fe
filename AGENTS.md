@@ -13,4 +13,4 @@
 
 ## 시작 안내
 
-- 화면이나 디자인 작업 전에 `docs/design/carelog/product-design-profile.md`(설계 방향·미정)와 같은 폴더 `README.md`(현행 계약)를 읽는다. 시안 방향은 제품 계약이 아니다.
+- 화면이나 디자인 작업 전에 `docs/design/carelog/product-design-profile.md`(설계 방향)와 같은 폴더 `README.md`(현행 계약)를 읽는다. 시안 방향은 제품 계약이 아니다.
