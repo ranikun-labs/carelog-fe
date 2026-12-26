@@ -9,11 +9,11 @@ import { cn } from '@/lib/utils';
 /**
  * 태블릿·가로(>=768) 좌측 레일. 폭 80px은 AdaptiveHost의 availableWidth(>=1100 가로 2단) 계약을
  * 결정하므로 바꾸지 않는다(1180 가로 = 레일 80 + 가용 1100). 라벨 12px, 활성 = brand-subtle + deep + primary inset 테두리 + 굵은 라벨.
- * 좌우 안쪽 여백은 영어 "Customers"(굵은 라벨)가 잘리지 않게 최소로 둔다(nav 4 + 항목 2).
+ * 좌우 안쪽 여백은 영어 "Customers"(굵은 라벨)가 잘리지 않게 최소로 둔다(nav 4 + 항목 0).
  * 포커스는 전역 :focus-visible 규칙만 쓴다(개별 outline 지정 없음).
  */
 const railLinkClass =
-  'type-label flex min-h-14 flex-col items-center justify-center gap-1 rounded-control px-0.5 text-center transition-[background-color,color]';
+  'type-label flex min-h-14 flex-col items-center justify-center gap-1 rounded-control px-0 text-center transition-[background-color,color]';
 
 export function SideNavigationRail() {
   const { pathname } = useLocation();
