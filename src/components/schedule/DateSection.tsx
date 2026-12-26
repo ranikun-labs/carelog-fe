@@ -14,6 +14,8 @@ interface DateSectionProps {
   now: Date;
   onOpen: (event: AgendaSection['events'][number]) => void;
   highlightedEventId?: string | null;
+  /** 서버 응답이 상한에 닿아 뒤쪽 날짜가 빠졌을 수 있을 때 true. 빈 날짜 문구를 "불러온"으로 좁힌다. */
+  mayBeTruncated?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function DateSection({
   now,
   onOpen,
   highlightedEventId,
+  mayBeTruncated = false,
 }: DateSectionProps) {
   const { locale, t } = useTranslation();
   const isToday = section.dateKey === getDateKeyFromDate(now);
@@ -51,7 +54,9 @@ export function DateSection({
           ) : null}
         </h2>
         {section.events.length === 0 ? (
-          <span className="type-meta text-text-tertiary">{t('schedule.noEventsDate')}</span>
+          <span className="type-meta text-text-tertiary">
+            {t(mayBeTruncated ? 'schedule.noLoadedEventsDate' : 'schedule.noEventsDate')}
+          </span>
         ) : null}
       </header>
 

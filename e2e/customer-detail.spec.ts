@@ -132,7 +132,7 @@ test('Customer Detail surfaces the overdue PLANNED first and the Strong 기록 �
   await expect(primary).toBeVisible();
   await expect(primary.getByText('정리 필요')).toBeVisible();
   await expect(primary.getByText('다음 방문 일정 확인 연락')).toBeVisible();
-  await expect(upcoming.getByText('정리 필요 1건')).toBeVisible();
+  await expect(upcoming.getByText('확인된 일정 중 정리 필요 1건')).toBeVisible();
 
   const record = upcoming.getByRole('link', { name: '기록 완료' });
   await expect(record).toHaveCount(1);
