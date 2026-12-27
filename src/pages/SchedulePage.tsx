@@ -136,6 +136,8 @@ export function SchedulePage({
     () => buildAgendaSections(sourceEvents, todayDateKey, selectedDateKey),
     [selectedDateKey, sourceEvents, todayDateKey],
   );
+  const showTruncatedNotice =
+    effectiveLoadState === 'ready' && mayBeTruncated && sourceEvents.length > 0;
   const showOverdueCue =
     effectiveLoadState === 'ready' &&
     !hasNoCustomers &&
@@ -413,7 +415,7 @@ export function SchedulePage({
         </header>
 
         {/* 고정 영역: "+ 일정"·정리 필요 안내·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
-        <div data-schedule-sticky className="bg-page sticky top-0 z-20">
+        <div data-schedule-sticky className="bg-page schedule-sticky-head">
           <div className="flex items-center gap-2 px-4 pt-2 md:px-6">
             {showOverdueCue ? (
               <OverdueCue count={overdueEvents.length} onSelect={jumpToLatestOverdue} />
@@ -433,6 +435,12 @@ export function SchedulePage({
               {t('schedule.addEvent')}
             </Button>
           </div>
+          {/* 100건 상한 안내는 주간 띠 바로 위 고정 영역에 둔다. 아래 목록 끝에 두면 처음 열 때 화면 밖에 있다. */}
+          {showTruncatedNotice ? (
+            <div className="px-4 pb-2 md:px-6">
+              <Notice tone="info">{t('schedule.truncatedNotice')}</Notice>
+            </div>
+          ) : null}
           <WeekStrip
             days={weekDays}
             selectedDateKey={selectedDateKey}
@@ -514,12 +522,6 @@ export function SchedulePage({
                 >
                   {t('schedule.todayReturn')}
                 </button>
-              </div>
-            ) : null}
-
-            {mayBeTruncated ? (
-              <div className="px-4 pt-4 md:px-6">
-                <Notice tone="info">{t('schedule.truncatedNotice')}</Notice>
               </div>
             ) : null}
 

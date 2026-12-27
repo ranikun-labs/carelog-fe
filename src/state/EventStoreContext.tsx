@@ -199,7 +199,6 @@ export function EventStoreProvider({
       const readGeneration = ++scheduleReadGenerationRef.current;
       const mutationEpoch = mutationEpochRef.current;
       setScheduleLoadState('loading');
-      setScheduleMayBeTruncated(false);
       setError(null);
       setErrorCode(null);
       try {

@@ -211,7 +211,7 @@ test('Schedule Customer=0 offers the first-customer entry without using the even
   await page.goto('/app/schedule');
 
   await expect(page.getByText('먼저 고객을 추가해 주세요')).toBeVisible();
-  await expect(page.getByText('아직 일정이 없어요')).toHaveCount(0);
+  await expect(page.getByText('선택한 주에 일정이 없어요')).toHaveCount(0);
   await expect(page.locator('[data-schedule-first-customer-cta]')).toHaveAttribute(
     'href',
     '/app/customers/new',
