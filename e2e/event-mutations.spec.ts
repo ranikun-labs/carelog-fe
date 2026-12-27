@@ -106,18 +106,15 @@ test('Customer-origin return provenance does not leak into Schedule', async ({ p
       .filter({ hasText: descriptor }),
   ).toHaveCount(1);
 
+  // 키 큰 화면에서는 이 일정과 오늘이 한 화면에 들어와 오늘에서 떨어질 수 없다. 실제로 내려야 하는 높이에서 본다.
+  await page.setViewportSize({ width: width!, height: 700 });
   await page.getByRole('link', { name: '일정', exact: true }).first().click();
   await expect(page).toHaveURL('/app/schedule');
   const unrelatedEventRow = page.locator('[data-agenda-row][data-event-id="followup-tenant-1"]');
   await expect(unrelatedEventRow).toHaveCount(1);
-  // 의도는 "오늘에서 떨어진 일정을 보고 있다"이다. 키 큰 화면에서는 이 일정과 오늘 제목이 한 화면에 들어와
-  // 오늘이 선택된 채 남으므로, "오늘로 돌아가기" 유무가 아니라 다른 날짜의 일정이 화면 안에 있는지로 확인한다.
+  // 오늘에서 떨어진 일정을 보고 있는 상태를 만든다. 선택이 오늘을 떠났을 때만 "오늘로 돌아가기"가 나온다.
   await unrelatedEventRow.evaluate((row) => row.scrollIntoView({ block: 'start' }));
-  await expect(
-    page.locator('[data-agenda-section][data-date-key="2026-08-15"]').filter({
-      has: unrelatedEventRow,
-    }),
-  ).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toBeVisible();
   await expect(unrelatedEventRow).toBeInViewport({ ratio: 1 });
   const unrelatedEvent = unrelatedEventRow.getByRole('button');
   await expect(unrelatedEvent).toBeVisible();

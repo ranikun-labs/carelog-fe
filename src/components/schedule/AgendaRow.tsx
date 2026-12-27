@@ -118,10 +118,15 @@ export function AgendaRow({
           rowPadding,
           'grid grid-cols-[minmax(0,1fr)_auto] content-start gap-x-2',
           'group-data-[stacked]/schedule:grid-cols-[minmax(0,1fr)] group-data-[stacked]/schedule:pt-1',
-          'group-data-[wide]/schedule:grid-cols-[15rem_minmax(4rem,max-content)_minmax(0,1fr)] group-data-[wide]/schedule:gap-x-4',
+          'group-data-[wide]/schedule:gap-x-4',
+          // 상태 칸은 가장 긴 상태 글자에 맞춰 고정한다. 행마다 다르면 메모가 시작하는 자리가 어긋난다.
+          locale === 'ko'
+            ? 'group-data-[wide]/schedule:grid-cols-[15rem_4rem_minmax(0,1fr)]'
+            : 'group-data-[wide]/schedule:grid-cols-[15rem_7rem_minmax(0,1fr)]',
         )}
       >
-        {/* 누르는 영역은 위아래 12px씩 넓혀 44px 이상으로 만들고, 같은 크기의 음수 여백으로 줄 간격은 그대로 둔다. */}
+        {/* 누르는 영역을 44px 이상으로 넓히고, 같은 크기의 음수 여백으로 줄 간격은 그대로 둔다.
+            다음 방문은 카드 위 여백이 넉넉해 위로만 14px 넓힌다. 아래로 넓히면 제목을 눌러도 고객 상세로 간다. */}
         <Link
           id={nameId}
           to={buildAppCustomerDetailPath(event.customerId)}
@@ -129,13 +134,18 @@ export function AgendaRow({
           onKeyDown={(keyboardEvent) => keyboardEvent.stopPropagation()}
           className={cn(
             leadType,
-            'text-brand-deep relative z-10 -my-[12px] w-fit max-w-full min-w-11 py-[12px] wrap-anywhere break-keep underline-offset-2 hover:underline',
+            isNextVisit ? '-mt-[14px] self-baseline pt-[14px]' : '-my-[12px] py-[12px]',
+            'text-brand-deep relative z-10 w-fit max-w-full min-w-11 wrap-anywhere break-keep underline-offset-2 hover:underline',
           )}
         >
           {customerName}
         </Link>
 
-        <span id={statusId} aria-hidden="true" className="flex self-start pt-0.5">
+        <span
+          id={statusId}
+          aria-hidden="true"
+          className={cn('flex', isNextVisit ? 'self-baseline' : 'self-start pt-0.5')}
+        >
           {presentation.badge === 'overdue' ? (
             <>
               <Badge tone="overdue">{t('schedule.overdueBadge')}</Badge>{' '}
@@ -172,6 +182,7 @@ export function AgendaRow({
           <p
             className={cn(
               'type-supporting text-text-tertiary summary-clamp col-span-full break-keep',
+              isNextVisit && 'mt-2 group-data-[wide]/schedule:mt-0',
               'group-data-[large-text]/schedule:block group-data-[large-text]/schedule:overflow-visible',
               'group-data-[wide]/schedule:col-span-1 group-data-[wide]/schedule:col-start-3 group-data-[wide]/schedule:row-span-2 group-data-[wide]/schedule:row-start-1 group-data-[wide]/schedule:self-center',
             )}

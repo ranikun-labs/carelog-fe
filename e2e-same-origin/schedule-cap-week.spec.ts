@@ -21,6 +21,8 @@ type Mode = {
   counts?: readonly number[];
   /** 일정 목록 응답 지연(ms). */
   delayMs?: number;
+  /** 하루의 첫 일정 시각(시). 기본 8시. */
+  firstHour?: number;
   /** true면 WeekReads.isFailing을 끌 때까지 주간 조회가 실패한다. */
   startsFailing?: boolean;
   /** true면 다음 주에 일정이 없다. */
@@ -62,14 +64,18 @@ async function fixToday(page: Page, dateKey: string) {
   );
 }
 
-function weekEvents(customerId: string, counts: readonly number[]): Record<string, unknown>[] {
+function weekEvents(
+  customerId: string,
+  counts: readonly number[],
+  firstHour = 8,
+): Record<string, unknown>[] {
   const pad = (value: number) => String(value).padStart(2, '0');
   return counts.flatMap((count, dayIndex) =>
     Array.from({ length: count }, (_, index) => ({
       id: `00000000-0000-4000-8000-${String((dayIndex + 1) * 1000 + index).padStart(12, '0')}`,
       customerId,
       status: 'PLANNED',
-      scheduledAt: `${WEEK[dayIndex]}T${pad(8 + Math.floor(index / 2))}:${pad((index % 2) * 30)}:00+09:00`,
+      scheduledAt: `${WEEK[dayIndex]}T${pad(firstHour + Math.floor(index / 2))}:${pad((index % 2) * 30)}:00+09:00`,
       descriptor: `상한 시험 ${dayIndex + 1}-${index}`,
     })),
   );
@@ -166,7 +172,7 @@ async function forceHundredEventWeek(
     const days = (Date.parse(String(event.scheduledAt)) - Date.parse(from)) / 86_400_000;
     return days >= 0 && days < 7;
   };
-  const data = weekEvents(customerId, mode.counts ?? EVEN_WEEK);
+  const data = weekEvents(customerId, mode.counts ?? EVEN_WEEK, mode.firstHour);
   expect(data).toHaveLength(100);
   await page.route('**/api/v1/customer-events**', async (route) => {
     if (route.request().method() === 'POST') {
@@ -180,6 +186,18 @@ async function forceHundredEventWeek(
         status: 201,
         headers: { 'content-type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ status: 201, message: 'created', data: event }),
+      });
+      return;
+    }
+    if (route.request().method() === 'PATCH') {
+      const id = new URL(route.request().url()).pathname.split('/').at(-1);
+      const event = data.find((candidate) => candidate.id === id);
+      if (!event) return route.fallback();
+      Object.assign(event, route.request().postDataJSON());
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ status: 200, message: 'ok', data: event }),
       });
       return;
     }
@@ -464,11 +482,11 @@ for (const width of [375, 1440]) {
 const surfaceOf = (page: Page) => page.locator('[data-schedule-page]');
 
 /** "+ 일정"으로 새 일정을 저장하고 일정 화면으로 돌아온다. */
-async function saveEventAt(page: Page, dateKey: string) {
+async function saveEventAt(page: Page, dateKey: string, time = '10:15') {
   await page.locator('[data-schedule-add-event]').click();
   await page.locator('[data-customer-selector-option]').first().click();
   await page.locator('[data-event-field="descriptor"]').fill('방금 저장한 일정');
-  await page.locator('[data-event-field="scheduledAt"]').fill(`${dateKey}T10:15`);
+  await page.locator('[data-event-field="scheduledAt"]').fill(`${dateKey}T${time}`);
   await page.locator('[data-event-form-submit]').click();
   await expect(page).toHaveURL(/\/app\/schedule$/);
   await expect(dateButton(page, dateKey)).toHaveAttribute('aria-pressed', 'true');
@@ -787,6 +805,90 @@ for (const width of [375, 1440]) {
   });
 }
 
+/** 금요일 앞뒤에 일정이 넉넉해, 금요일 첫 일정을 가운데로 옮기면 금요일 제목이 화면 중간에 머문다. */
+const AROUND_FRIDAY = [20, 20, 20, 15, 15, 10, 0];
+const FRIDAY = WEEK[4]!;
+const fridayRow = (page: Page) =>
+  page.locator(`[data-agenda-section][data-date-key="${FRIDAY}"] [data-agenda-row]`).first();
+
+/** 일정 한 건을 화면 가운데로 옮겨 놓는 네 경로. */
+const ARRIVALS = {
+  'saving a new event': (page: Page) => saveEventAt(page, FRIDAY, '07:00'),
+  'saving an edit': async (page: Page) => {
+    await tapDateAndExpectTitleVisible(page, FRIDAY);
+    await fridayRow(page)
+      .getByRole('button')
+      .click({ position: { x: 30, y: 12 } });
+    await page.getByRole('button', { name: '수정', exact: true }).click();
+    await page.locator('[data-event-field="descriptor"]').fill('고친 일정');
+    await page.locator('[data-event-form-submit]').click();
+    await expect(page.locator('[data-agenda-row]', { hasText: '고친 일정' })).toBeInViewport();
+  },
+  'closing the detail': async (page: Page) => {
+    await tapDateAndExpectTitleVisible(page, FRIDAY);
+    await fridayRow(page)
+      .getByRole('button')
+      .click({ position: { x: 30, y: 12 } });
+    await expect(page.locator('[data-event-detail-page]')).toBeVisible();
+    await page.getByRole('button', { name: '일정으로 돌아가기' }).click();
+    await expect(page).toHaveURL(/\/app\/schedule$/);
+  },
+  'the overdue cue': (page: Page) => page.locator('[data-overdue-cue] button').click(),
+};
+
+for (const width of [375, 1440]) {
+  for (const [name, arrive] of Object.entries(ARRIVALS)) {
+    test(`after ${name}, a small nudge keeps the date and a long scroll changes it at ${width}`, async ({
+      page,
+      baseURL,
+    }) => {
+      await openCappedWeek(page, baseURL!, {
+        width,
+        today: name === 'the overdue cue' ? FRIDAY : WEDNESDAY,
+        // 정오에 금요일 앞쪽 일정이 가장 최근에 지난 일정이 되게 한다.
+        firstHour: name === 'the overdue cue' ? 11 : 8,
+        customers: 'one',
+        counts: AROUND_FRIDAY,
+      });
+      await expect(capNotice(page)).toBeInViewport();
+      await arrive(page);
+      await expect(fridayRow(page)).toBeInViewport();
+      await expect(dateButton(page, FRIDAY)).toHaveAttribute('aria-pressed', 'true');
+      await page.waitForTimeout(700);
+      // 제목이 머리에서 떨어져 있어야 이 시험이 뜻을 가진다.
+      expect((await titlePlacement(page, FRIDAY)).gapBelowHead).toBeGreaterThan(60);
+      for (const delta of [-20, 20, 20, -20]) {
+        await wheelBy(page, delta);
+        await expect(dateButton(page, FRIDAY)).toHaveAttribute('aria-pressed', 'true');
+      }
+      // 옮겨 온 날짜 쪽으로 계속 내려가는 동안 전날로 되돌아가지 않는다.
+      for (let step = 0; step < 4; step += 1) {
+        await wheelBy(page, 60);
+        await expect(dateButton(page, FRIDAY)).toHaveAttribute('aria-pressed', 'true');
+      }
+      await wheelBy(page, -740);
+      await expect(dateButton(page, WEEK[3]!)).toHaveAttribute('aria-pressed', 'true');
+    });
+  }
+
+  test(`after a nudge following a save, a new event starts on the saved date at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      today: WEDNESDAY,
+      customers: 'one',
+      counts: AROUND_FRIDAY,
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    await saveEventAt(page, FRIDAY, '07:00');
+    await page.waitForTimeout(700);
+    await wheelBy(page, -20);
+    expect(await defaultDateOfNewEvent(page)).toBe(FRIDAY);
+  });
+}
+
 test('with event detail open beside the list, other dates can still be picked at 1440', async ({
   page,
   baseURL,
@@ -865,6 +967,85 @@ for (const [width, height] of [
     await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toBeVisible();
   });
 }
+
+test('at 375, "back to today" sits after "+ event" on screen and in Tab order', async ({
+  page,
+  baseURL,
+}) => {
+  await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
+  await tapDateAndExpectTitleVisible(page, WEEK[3]!);
+  const add = page.locator('[data-schedule-add-event]');
+  const back = page.getByRole('button', { name: '오늘로 돌아가기' });
+  expect((await back.boundingBox())!.y).toBeGreaterThan((await add.boundingBox())!.y);
+  await page.locator('[data-overdue-cue] button').focus();
+  await page.keyboard.press('Tab');
+  await expect(add).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dateButton(page, WEEK[0]!)).toBeFocused();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(async () => (await add.boundingBox())!.x - (await back.boundingBox())!.x)
+    .toBeGreaterThan(0);
+  await back.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-overdue-cue] button')).toBeFocused();
+});
+
+for (const from of ['the same week', 'another week'] as const) {
+  test(`with the head unpinned, "back to today" from ${from} moves focus to the visible today title`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
+    await expect(capNotice(page)).toBeInViewport();
+    if (from === 'another week') {
+      await goToDate(page, NEXT_MONDAY);
+      await expect(page.getByText('다음 주 시험 23')).toHaveCount(1);
+    }
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await expect(page.locator('[data-schedule-sticky]')).toHaveCSS('position', 'static');
+    if (from === 'the same week') await dateButton(page, WEEK[3]!).click();
+    await page.getByRole('button', { name: '오늘로 돌아가기' }).click();
+    const title = page.locator(`[data-agenda-section][data-date-key="${WEDNESDAY}"] h2`);
+    await expect(title).toBeFocused();
+    await expect(title).toBeInViewport({ ratio: 1 });
+  });
+}
+
+/** 머리 높이를 바꾸는 늦은 글꼴을 흉내 낸다. 제목 줄 높이가 줄면 브라우저가 보던 자리를 붙잡아 제목이 머리에서 떨어진다. */
+const LATE_FONT = '[data-schedule-sticky] h1 { height: 90px; }';
+test('a head that changes height before the user moves is aligned once more', async ({
+  page,
+  baseURL,
+}) => {
+  await page.addInitScript((css) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.id = 'late-font';
+      style.textContent = css;
+      document.head.append(style);
+    });
+  }, LATE_FONT);
+  await openCappedWeek(page, baseURL!, { width: 375, today: FRIDAY, customers: 'one' });
+  // 다음 방문 카드까지 더 내린 자리라 제목 대신 카드의 아래 간격으로 본다.
+  await expect(page.locator('[data-next-visit]')).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(400);
+  const before = (await nextVisitPlacement(page)).aboveEnd;
+  await page.evaluate(() => document.getElementById('late-font')!.remove());
+  await page.waitForTimeout(400);
+  const after = (await nextVisitPlacement(page)).aboveEnd;
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+  await expect(dateButton(page, FRIDAY)).toHaveAttribute('aria-pressed', 'true');
+
+  // 사용자가 움직인 뒤에는 머리 높이가 바뀌어도 자리를 옮기지 않는다.
+  await wheelBy(page, 200);
+  await page.addStyleTag({ content: LATE_FONT });
+  await page.waitForTimeout(400);
+  expect((await nextVisitPlacement(page)).aboveEnd - before).toBeGreaterThan(100);
+});
 
 test('the overdue cue moves focus to the row it lands on', async ({ page, baseURL }) => {
   await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
