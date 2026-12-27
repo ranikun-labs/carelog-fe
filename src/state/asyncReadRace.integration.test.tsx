@@ -105,7 +105,7 @@ describe('async read race guards', () => {
           <EventProbe onStore={(value) => (store = value)} />
         </EventStoreProvider>,
       );
-      let read: Promise<void>;
+      let read: Promise<boolean>;
       await act(async () => {
         read = store!.loadSchedule(rangeA);
       });
@@ -144,8 +144,8 @@ describe('async read race guards', () => {
         <EventProbe onStore={(value) => (store = value)} />
       </EventStoreProvider>,
     );
-    let older: Promise<void>;
-    let newer: Promise<void>;
+    let older: Promise<boolean>;
+    let newer: Promise<boolean>;
     await act(async () => {
       older = store!.loadSchedule(rangeA);
     });
@@ -260,7 +260,7 @@ describe('async read race guards', () => {
       </EventStoreProvider>,
     );
 
-    let read: Promise<void> | undefined;
+    let read: Promise<boolean> | undefined;
     await act(async () => {
       read = store!.loadSchedule(rangeA);
     });
@@ -457,7 +457,7 @@ describe('async read race guards', () => {
       </EventStoreProvider>,
     );
 
-    let read: Promise<void> | undefined;
+    let read: Promise<boolean> | undefined;
     await act(async () => {
       read = store!.loadSchedule(rangeA);
     });
