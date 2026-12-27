@@ -7,44 +7,54 @@ import { createMockGateway } from './mock-gateway';
 // 기존 same-origin 시험의 응답은 그대로 두고, 이 파일에서만 일정 목록 응답을 100건으로 바꾼다.
 const GATEWAY_ORIGIN = 'http://gateway.internal:8080';
 const NOTICE = '일정을 100건까지만 불러왔어요. 뒤쪽 날짜는 일부 빠졌을 수 있어요.';
-const SHOT_DIR = '/tmp/claude-0/s/578824025352/scratchpad/rpl-654';
 
-type Mode = { delayMs: number; customers: 'one' | 'none' };
+// 요일에 따라 결과가 바뀌지 않도록 브라우저 시각을 고정한다. 주는 2026-08-10(월)~16(일)이다.
+const WEEK = Array.from({ length: 7 }, (_, index) => `2026-08-${10 + index}`);
+const WEDNESDAY = WEEK[2]!;
+const SATURDAY = WEEK[5]!;
+const SUNDAY = WEEK[6]!;
 
-function seoulWeekDateKeys(now = new Date()): string[] {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Seoul',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-      .formatToParts(now)
-      .map(({ type, value }) => [type, value]),
-  );
-  const today = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
-  const dow = new Date(today).getUTCDay(); // 0=일
-  const monday = today - ((dow + 6) % 7) * 86_400_000;
-  return Array.from({ length: 7 }, (_, index) =>
-    new Date(monday + index * 86_400_000).toISOString().slice(0, 10),
+type Mode = {
+  customers: 'one' | 'none';
+  /** 날짜별 건수(월~일). 합이 100이면 상한 안내가 뜬다. */
+  counts?: readonly number[];
+};
+
+const EVEN_WEEK = [15, 15, 14, 14, 14, 14, 14];
+/** 주말이 짧아, 토요일 제목을 머리 바로 아래까지 올리기 전에 목록이 끝나는 주. */
+const SHORT_WEEKEND = [20, 20, 20, 20, 16, 1, 3];
+
+/** Date만 고정하고 타이머는 그대로 둔다(e2e/fixtures.ts와 같은 방식). */
+async function fixToday(page: Page, dateKey: string) {
+  await page.addInitScript(
+    (nowMs) => {
+      const NativeDate = Date;
+      const FixedDate = new Proxy(NativeDate, {
+        apply: () => new NativeDate(nowMs).toString(),
+        construct: (target, args) => Reflect.construct(target, args.length === 0 ? [nowMs] : args),
+      });
+      Object.defineProperty(FixedDate, 'now', { value: () => nowMs });
+      Object.defineProperty(globalThis, 'Date', {
+        configurable: true,
+        value: FixedDate,
+        writable: true,
+      });
+    },
+    Date.parse(`${dateKey}T12:00:00+09:00`),
   );
 }
 
-function hundredEvents(customerId: string): Record<string, unknown>[] {
-  const days = seoulWeekDateKeys();
-  return Array.from({ length: 100 }, (_, index) => {
-    const day = days[index % 7]!;
-    const hour = 8 + (Math.floor(index / 7) % 10);
-    const minute = (index % 2) * 30;
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return {
-      id: `00000000-0000-4000-8000-${String(900000 + index).padStart(12, '0')}`,
+function weekEvents(customerId: string, counts: readonly number[]): Record<string, unknown>[] {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return counts.flatMap((count, dayIndex) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String((dayIndex + 1) * 1000 + index).padStart(12, '0')}`,
       customerId,
       status: 'PLANNED',
-      scheduledAt: `${day}T${pad(hour)}:${pad(minute)}:00+09:00`,
-      descriptor: `상한 시험 ${index}`,
-    };
-  });
+      scheduledAt: `${WEEK[dayIndex]}T${pad(8 + Math.floor(index / 2))}:${pad((index % 2) * 30)}:00+09:00`,
+      descriptor: `상한 시험 ${dayIndex + 1}-${index}`,
+    })),
+  );
 }
 
 async function signUpAndCreateCustomer(page: Page, baseURL: string): Promise<string> {
@@ -107,13 +117,14 @@ async function signUpAndCreateCustomer(page: Page, baseURL: string): Promise<str
 
 /** 일정 목록만 100건으로 바꾼다. 이 시험 파일 안에서만 등록되므로 다른 시험에는 영향이 없다. */
 async function forceHundredEventWeek(page: Page, customerId: string, mode: Mode) {
+  const data = weekEvents(customerId, mode.counts ?? EVEN_WEEK);
+  expect(data).toHaveLength(100);
   await page.route('**/api/v1/customer-events**', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    if (mode.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, mode.delayMs));
     await route.fulfill({
       status: 200,
       headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ status: 200, message: 'ok', data: hundredEvents(customerId) }),
+      body: JSON.stringify({ status: 200, message: 'ok', data }),
     });
   });
   if (mode.customers === 'none') {
@@ -127,122 +138,134 @@ async function forceHundredEventWeek(page: Page, customerId: string, mode: Mode)
   }
 }
 
-async function headBottom(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const sticky = document.querySelector('[data-schedule-sticky]') as HTMLElement | null;
-    const surface = document.querySelector('[data-scroll-surface]') as HTMLElement | null;
-    if (!sticky) return 0;
-    const style = getComputedStyle(sticky);
-    const surfaceTop = surface?.getBoundingClientRect().top ?? 0;
-    return style.position === 'sticky' ? sticky.getBoundingClientRect().bottom : surfaceTop;
-  });
+/** 시각·폭을 고정하고 100건 주를 연다. */
+async function openCappedWeek(
+  page: Page,
+  baseURL: string,
+  { width, today, ...mode }: Mode & { width: number; today: string },
+) {
+  await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
+  await fixToday(page, today);
+  const customerId = await signUpAndCreateCustomer(page, baseURL);
+  await forceHundredEventWeek(page, customerId, mode);
+  await page.goto('/app/schedule');
+  await expect(page.locator('[data-schedule-page]')).toBeVisible();
+  if (mode.customers === 'one') await expect(dateButton(page, today)).toBeVisible();
 }
 
-/** 날짜를 누른 뒤 그 날짜가 선택되고, 제목이 고정 머리 아래에 보이는지 확인한다. */
+const dateButton = (page: Page, dateKey: string) =>
+  page.locator(`[data-week-strip] button[data-date-key="${dateKey}"]`);
+
+const capNotice = (page: Page) =>
+  page.locator('[data-schedule-sticky]').getByRole('status').filter({ hasText: NOTICE });
+
+/** 날짜 제목이 고정 머리와 화면 아래 끝 사이에 온전히 보이는지, 머리에서 얼마나 떨어졌는지 잰다. */
+async function titlePlacement(page: Page, dateKey: string) {
+  return page.evaluate((key) => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const title = rect(`[data-agenda-section][data-date-key="${key}"] h2`);
+    const head = rect('[data-schedule-sticky]');
+    const surface = rect('[data-schedule-page]');
+    return {
+      gapBelowHead: title.top - head.bottom,
+      visible: title.top >= head.bottom - 1 && title.bottom <= surface.bottom + 1,
+    };
+  }, dateKey);
+}
+
+/** 날짜를 누른 뒤 그 날짜가 선택된 채 남고, 제목이 고정 머리 아래에 보이는지 확인한다. */
 async function tapDateAndExpectTitleVisible(page: Page, dateKey: string) {
-  await page.locator(`[data-week-strip] button[data-date-key="${dateKey}"]`).click();
-  await expect(
-    page.locator(`[data-week-strip] button[data-date-key="${dateKey}"]`),
-  ).toHaveAttribute('aria-pressed', 'true');
-  const heading = page.locator(`[data-agenda-section][data-date-key="${dateKey}"] h2`);
-  await expect(heading).toBeVisible();
-  // 스크롤이 가라앉을 시간을 준 뒤 다시 잰다.
-  await expect
-    .poll(async () => {
-      const top = await heading.evaluate((el) => el.getBoundingClientRect().top);
-      const bottom = await headBottom(page);
-      return top >= bottom - 1;
-    })
-    .toBe(true);
-  // 선택이 뒤집히지 않았는지 잠시 뒤에도 확인한다.
+  await dateButton(page, dateKey).click();
+  await expect.poll(async () => (await titlePlacement(page, dateKey)).visible).toBe(true);
+  // 늦게 오는 scroll 이벤트가 선택을 뒤집지 않았는지 잠시 뒤에 다시 본다.
   await page.waitForTimeout(400);
-  await expect(
-    page.locator(`[data-week-strip] button[data-date-key="${dateKey}"]`),
-  ).toHaveAttribute('aria-pressed', 'true');
-}
-
-/** 지금 선택된 날짜(처음 열 때 오늘)를 읽는다. 이 날짜를 다시 누르면 재조회 없이 맞춤 스크롤만 한다. */
-async function selectedDateKeyOf(page: Page): Promise<string> {
-  const key = await page
-    .locator('[data-week-strip] button[aria-pressed="true"]')
-    .getAttribute('data-date-key');
-  expect(key).toBeTruthy();
-  return key!;
+  await expect(dateButton(page, dateKey)).toHaveAttribute('aria-pressed', 'true');
+  const placement = await titlePlacement(page, dateKey);
+  expect(placement.visible).toBe(true);
+  return placement;
 }
 
 for (const width of [375, 1440]) {
   test(`cap notice is inside the viewport on first open at ${width}`, async ({ page, baseURL }) => {
-    await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
-    const customerId = await signUpAndCreateCustomer(page, baseURL!);
-    await forceHundredEventWeek(page, customerId, { delayMs: 0, customers: 'one' });
-    await page.goto('/app/schedule');
-    await expect(page.locator('[data-schedule-page]')).toBeVisible();
-    const notice = page.getByRole('status').filter({ hasText: NOTICE });
-    await expect(notice).toHaveCount(1);
-    await expect(notice).toBeInViewport();
-    await expect(
-      page.locator('[data-schedule-sticky]').getByRole('status').filter({ hasText: NOTICE }),
-    ).toHaveCount(1);
-    await page.screenshot({ path: `${SHOT_DIR}/cap-${width}-first-open.png` });
+    await openCappedWeek(page, baseURL!, { width, today: WEDNESDAY, customers: 'one' });
+    await expect(capNotice(page)).toHaveCount(1);
+    await expect(capNotice(page)).toBeInViewport();
   });
-}
 
-// OPEN (RPL-654 D1): 같은 날짜를 다시 눌렀을 때 제목이 고정 머리 아래에 남는지. 같은 실행에서도 결과가
-// 흔들리고(1440 통과·실패 교차), 오늘이 주의 마지막 날이라 목록 끝에서 스크롤이 제목을 머리 위로 넘긴다
-// (375에서 제목 top -285 관찰). 원인이 확정되지 않아 실행하지 않고 fixme로 남긴다. 고치면 fixme를 푼다.
-for (const width of [375, 1440]) {
-  test.fixme(`OPEN (RPL-654 D1): re-tapping the selected date keeps its title under the head at ${width}`, async ({
+  // 이미 선택된 날짜를 다시 누르면 재조회 없이 그 날짜로 맞춘다.
+  for (const [label, today] of [
+    ['mid-week', WEDNESDAY],
+    ['last', SUNDAY],
+  ] as const) {
+    test(`re-tapping the selected ${label} date keeps its title right under the head at ${width}`, async ({
+      page,
+      baseURL,
+    }) => {
+      await openCappedWeek(page, baseURL!, { width, today, customers: 'one' });
+      await expect(capNotice(page)).toBeInViewport();
+      const { gapBelowHead } = await tapDateAndExpectTitleVisible(page, today);
+      expect(gapBelowHead).toBeLessThanOrEqual(24);
+    });
+  }
+
+  test(`re-tapping a date near the end of the list keeps it selected at ${width}`, async ({
     page,
     baseURL,
   }) => {
-    await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
-    const customerId = await signUpAndCreateCustomer(page, baseURL!);
-    await forceHundredEventWeek(page, customerId, { delayMs: 0, customers: 'one' });
-    await page.goto('/app/schedule');
-    await expect(page.locator('[data-schedule-page]')).toBeVisible();
-    await tapDateAndExpectTitleVisible(page, await selectedDateKeyOf(page));
+    await openCappedWeek(page, baseURL!, {
+      width,
+      today: SATURDAY,
+      customers: 'one',
+      counts: SHORT_WEEKEND,
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, SATURDAY);
+    // 목록 끝이라 제목이 머리 바로 아래까지는 못 올라가는 조건이 실제로 만들어졌는지 확인한다.
+    const distanceToEnd = await page
+      .locator('[data-schedule-page]')
+      .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    expect(distanceToEnd).toBeLessThanOrEqual(1);
   });
 }
 
-// 뒤쪽 날짜를 누르면 재조회가 일어나 목록이 뼈대로 바뀌고 이동이 풀리는 기존 결함(RPL-654 조사 6번).
-// 결함을 완화하지 않도록 이 시험은 실행하지 않고(fixme) 이유를 남긴다. 결함이 고쳐지면 fixme를 푼다.
+// 기존 결함(이 PR 이전부터 dev에 있음): 다른 날짜를 누르면 같은 주를 다시 불러오고, 그동안 목록이 뼈대로 바뀌며
+// 스크롤이 맨 위(월요일)로 돌아간다. 이 PR 범위 밖이라 fixme로 남긴다. 그 결함을 고치면 fixme를 푼다.
 for (const width of [375, 1440]) {
-  test.fixme(`KNOWN DEFECT (RPL-654 조사 6번): tapping a later date keeps it selected and its title visible at ${width}`, async ({
+  test.fixme(`KNOWN DEFECT (returns to Monday after reload): tapping a later date shows its title at ${width}`, async ({
     page,
     baseURL,
   }) => {
-    await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
-    const customerId = await signUpAndCreateCustomer(page, baseURL!);
-    await forceHundredEventWeek(page, customerId, { delayMs: 0, customers: 'one' });
-    await page.goto('/app/schedule');
-    await expect(page.locator('[data-schedule-page]')).toBeVisible();
-    await tapDateAndExpectTitleVisible(page, seoulWeekDateKeys()[6]!);
+    await openCappedWeek(page, baseURL!, { width, today: WEDNESDAY, customers: 'one' });
+    await tapDateAndExpectTitleVisible(page, WEEK[4]!);
   });
 }
 
-test.fixme('OPEN (RPL-654 D1, 200%): re-tapping the selected date selects it and shows its title', async ({
+test('at 200% root text size the head stays pinned and re-tapping shows the title under it', async ({
   page,
   baseURL,
 }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const customerId = await signUpAndCreateCustomer(page, baseURL!);
-  await forceHundredEventWeek(page, customerId, { delayMs: 0, customers: 'one' });
-  await page.goto('/app/schedule');
-  await expect(page.locator('[data-schedule-page]')).toBeVisible();
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '32px';
-  });
+  await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   await expect(page.locator('html')).toHaveAttribute('data-text-scaled', '');
-  const selected = await selectedDateKeyOf(page);
-  await tapDateAndExpectTitleVisible(page, selected);
-  await page.screenshot({ path: `${SHOT_DIR}/cap-375-zoom200-retap.png` });
+  await tapDateAndExpectTitleVisible(page, WEDNESDAY);
+  // 머리를 고정한 채로도 제목 아래 첫 일정이 온전히 보인다(고정을 풀 필요가 없다는 근거).
+  const firstRowVisible = await page.evaluate((key) => {
+    const row = document
+      .querySelector(`[data-agenda-section][data-date-key="${key}"] [data-agenda-row]`)!
+      .getBoundingClientRect();
+    const head = document.querySelector('[data-schedule-sticky]')!;
+    const surface = document.querySelector('[data-schedule-page]')!.getBoundingClientRect();
+    return (
+      getComputedStyle(head).position === 'sticky' &&
+      row.top >= head.getBoundingClientRect().bottom &&
+      row.bottom <= surface.bottom
+    );
+  }, WEDNESDAY);
+  expect(firstRowVisible).toBe(true);
 });
 
 test('cap notice is hidden when the account has no customers', async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const customerId = await signUpAndCreateCustomer(page, baseURL!);
-  await forceHundredEventWeek(page, customerId, { delayMs: 0, customers: 'none' });
-  await page.goto('/app/schedule');
-  await expect(page.locator('[data-schedule-page]')).toBeVisible();
+  await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'none' });
+  await expect(page.locator('[data-schedule-first-customer-cta]')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: NOTICE })).toHaveCount(0);
 });
