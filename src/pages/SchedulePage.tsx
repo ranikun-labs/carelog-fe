@@ -203,6 +203,15 @@ export function SchedulePage({
     return () => scrollSurface.removeEventListener('scroll', updateScrollPosition);
   }, [adaptiveHost]);
 
+  // 화면이 스스로 맞춘 스크롤의 기준. 이 자리의 scroll 이벤트는 사용자가 움직인 게 아니라 선택을 바꾸지 않는다.
+  const markScrollAnchor = useCallback((scrollSurface: HTMLElement) => {
+    scrollAnchor.current = {
+      top: scrollSurface.scrollTop,
+      height: scrollSurface.scrollHeight,
+      at: performance.now(),
+    };
+  }, []);
+
   useEffect(() => {
     const scrollTop = pendingScrollTop.current;
     if (scrollTop === null || pendingAgendaTargetId.current || isListBeingReplaced.current) return;
@@ -210,11 +219,13 @@ export function SchedulePage({
     const scrollSurface = scrollSurfaceRef.current;
     if (!scrollSurface) return;
     scrollSurface.scrollTop = scrollTop;
+    markScrollAnchor(scrollSurface);
     // 목록이 아직 짧아 다 못 내려갔으면 남겨 두고, 버튼 등으로 길어진 뒤 다시 맞춘다. 사용자가 움직이면 버린다.
     if (scrollSurface.scrollTop >= scrollTop - 1) pendingScrollTop.current = null;
   }, [
     effectiveLoadState,
     hasNoCustomers,
+    markScrollAnchor,
     sectionSignature,
     selectionRequest,
     sourceEvents.length,
@@ -228,6 +239,9 @@ export function SchedulePage({
     }
     if (effectiveLoadState !== 'ready' || sourceEvents.length === 0) return;
     if (!shouldScrollToSelection.current) return;
+    // 누른 날짜가 아직 화면에 반영되기 전이면 기다린다. 직전 선택의 늦은 effect가 이동 요청을 써 버리지 않게 한다.
+    const requestedDateKey = explicitlySelectedDateKey.current;
+    if (requestedDateKey !== null && requestedDateKey !== selectedDateKey) return;
     const scrollSurface = scrollSurfaceRef.current;
     if (!scrollSurface) return;
     const targetEventId = pendingAgendaTargetId.current;
@@ -257,11 +271,7 @@ export function SchedulePage({
       block: targetEventId || explicitlySelectedDateKey.current === null ? 'center' : 'start',
     });
     // 누른 날짜로 맞춘 스크롤도 사용자가 움직인 게 아니다. 기준을 남겨 아래 활성 날짜 계산이 선택을 바꾸지 않게 한다.
-    scrollAnchor.current = {
-      top: scrollSurface.scrollTop,
-      height: scrollSurface.scrollHeight,
-      at: performance.now(),
-    };
+    markScrollAnchor(scrollSurface);
     didInitialAnchor.current = true;
 
     if (!isPostSaveJump) {
@@ -285,12 +295,14 @@ export function SchedulePage({
       }
       attempts += 1;
       element.scrollIntoView({ behavior: 'auto', block: 'center' });
+      markScrollAnchor(scrollSurface);
       frame = requestAnimationFrame(settle);
     };
     frame = requestAnimationFrame(settle);
     return () => cancelAnimationFrame(frame);
   }, [
     effectiveLoadState,
+    markScrollAnchor,
     selectedDateKey,
     sectionSignature,
     selectionRequest,
@@ -303,6 +315,8 @@ export function SchedulePage({
     if (!scrollSurface) return;
 
     const updateActiveDate = () => {
+      // 곧 사라질 목록의 늦은 scroll 이벤트가 새 목록에서 할 이동을 취소하지 않게 한다.
+      if (isListBeingReplaced.current) return;
       if (didInitialAnchor.current && !didSkipInitialScroll.current) {
         didSkipInitialScroll.current = true;
         return;
@@ -321,6 +335,8 @@ export function SchedulePage({
             top: scrollSurface.scrollTop,
             height: scrollSurface.scrollHeight,
           };
+          // 선택은 그대로 두고 버튼만 맞춘다. 오늘이 조금 보인다고 숨기면 목록이 짧아져 되살린 자리가 밀린다.
+          setTodayVisible(selectedDateKey === todayDateKey);
           return;
         }
       }
@@ -366,6 +382,7 @@ export function SchedulePage({
   }, [
     effectiveLoadState,
     sectionSignature,
+    selectedDateKey,
     setSelectedDateKey,
     sourceEvents.length,
     todayDateKey,
@@ -408,6 +425,27 @@ export function SchedulePage({
     },
     [setSelectedDateKey, todayDateKey],
   );
+
+  // 누르면 버튼이 사라지므로 초점을 주간 띠의 오늘로 옮긴다. 주간 띠는 불러오는 중이나 실패했을 때도 있다.
+  const shouldFocusToday = useRef(false);
+  const returnToToday = useCallback(() => {
+    shouldFocusToday.current = true;
+    selectDate(todayDateKey);
+  }, [selectDate, todayDateKey]);
+  useEffect(() => {
+    if (!shouldFocusToday.current) return;
+    const today = scrollSurfaceRef.current?.querySelector<HTMLElement>(
+      `[data-week-strip] button[data-date-key="${todayDateKey}"]`,
+    );
+    if (!today) return;
+    shouldFocusToday.current = false;
+    today.focus({ preventScroll: true });
+  }, [selectedDateKey, selectionRequest, todayDateKey]);
+  const hasAgenda = effectiveLoadState === 'ready' && !hasNoCustomers && sourceEvents.length > 0;
+  // 다른 주에서는 목록이 비었거나 불러오는 중이거나 실패해도 돌아갈 길을 둔다. 고객이 없으면 첫 고객 추가만 보여 준다.
+  const showTodayReturn = isTodayInAnotherWeek
+    ? !(effectiveLoadState === 'ready' && hasNoCustomers)
+    : hasAgenda && !todayVisible;
 
   // 응답이 오지 않는 조회에 갇히지 않게, 불러오는 중에 날짜를 직접 누르면 다시 부른다. 앞 응답은 늦게 와도 버려진다.
   const tapDate = useCallback(
@@ -460,8 +498,8 @@ export function SchedulePage({
     const renderedSelectedDateKey = scrollSurfaceRef.current?.querySelector<HTMLElement>(
       '[data-week-strip] button[aria-current="date"]',
     )?.dataset.dateKey;
-    const entryDateKey =
-      explicitlySelectedDateKey.current ?? renderedSelectedDateKey ?? selectedDateKey;
+    // 새 일정의 기본 날짜는 화면에 선택된 날짜다. 전에 누른 날짜를 쓰면 스크롤로 바뀐 선택과 어긋난다.
+    const entryDateKey = renderedSelectedDateKey ?? selectedDateKey;
     const entryScrollTop =
       scrollSurfaceRef.current?.scrollTop ?? adaptiveHost?.schedule.scrollTop ?? 0;
     if (adaptiveHost) {
@@ -541,6 +579,18 @@ export function SchedulePage({
           <EventSavedNotice />
         </div>
 
+        {showTodayReturn ? (
+          <div className="px-4 pt-2 md:px-6">
+            <button
+              type="button"
+              onClick={returnToToday}
+              className={buttonVariants({ variant: 'text', size: 'sm' })}
+            >
+              {t('schedule.todayReturn')}
+            </button>
+          </div>
+        ) : null}
+
         {effectiveLoadState === 'loading' ? (
           <AgendaSkeleton />
         ) : effectiveLoadState === 'error' ? (
@@ -602,33 +652,19 @@ export function SchedulePage({
             />
           </div>
         ) : (
-          <>
-            {!todayVisible || isTodayInAnotherWeek ? (
-              <div className="px-4 pt-2 md:px-6">
-                <button
-                  type="button"
-                  onClick={() => selectDate(todayDateKey)}
-                  className={buttonVariants({ variant: 'text', size: 'sm' })}
-                >
-                  {t('schedule.todayReturn')}
-                </button>
-              </div>
-            ) : null}
-
-            <div data-agenda className="mt-4 flex flex-col gap-6 px-4 pb-8 md:px-6">
-              {sections.map((section) => (
-                <DateSection
-                  key={section.dateKey}
-                  section={section}
-                  customers={scheduleCustomers}
-                  now={now}
-                  onOpen={openEvent}
-                  highlightedEventId={highlightedEventId}
-                  mayBeTruncated={mayBeTruncated}
-                />
-              ))}
-            </div>
-          </>
+          <div data-agenda className="mt-4 flex flex-col gap-6 px-4 pb-8 md:px-6">
+            {sections.map((section) => (
+              <DateSection
+                key={section.dateKey}
+                section={section}
+                customers={scheduleCustomers}
+                now={now}
+                onOpen={openEvent}
+                highlightedEventId={highlightedEventId}
+                mayBeTruncated={mayBeTruncated}
+              />
+            ))}
+          </div>
         )}
       </AdaptiveSurfaceContent>
     </AdaptiveSurface>
