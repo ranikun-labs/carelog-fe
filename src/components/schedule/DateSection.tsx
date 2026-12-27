@@ -98,6 +98,8 @@ export function DateSection({
       <header className="pb-2">
         <h2
           id={headingId}
+          // "오늘로 돌아가기"로 도착한 자리를 알리려고 초점을 받을 수 있게 둔다. Tab으로는 멈추지 않는다.
+          tabIndex={isToday ? -1 : undefined}
           className={cn(
             'break-keep',
             isToday

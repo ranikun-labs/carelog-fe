@@ -69,6 +69,25 @@ describe('SchedulePage "now" line', () => {
     expect(selectedDate()).toBe('2026-08-11');
   });
 
+  it('marks only the first listed row when two visits share the nearest time', () => {
+    vi.setSystemTime(new Date(2026, 7, 11, 13));
+    render(
+      <MemoryRouter initialEntries={['/app/schedule']}>
+        <I18nProvider locale="ko">
+          <CustomerStoreProvider>
+            <SchedulePage
+              events={[visit('b-same-time', 15), visit('a-same-time', 15), visit('later', 16)]}
+              customers={[{ id: 'customer-1', displayName: '가상 고객' }]}
+            />
+          </CustomerStoreProvider>
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-agenda-row]')];
+    expect(rows.map((row) => row.dataset.eventId)).toEqual(['a-same-time', 'b-same-time', 'later']);
+    expect(rows.map((row) => row.hasAttribute('data-next-visit'))).toEqual([true, false, false]);
+  });
+
   it('stops while hidden and catches up when the app comes back', () => {
     renderAt(new Date(2026, 7, 11, 13, 0, 0));
     act(() => setHidden(true));
