@@ -1,6 +1,6 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { StateView } from '@ranikun-labs/react-ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { EmptyState } from '@/components/common/EmptyState';
@@ -41,8 +41,30 @@ import { useOptionalEventStore } from '@/state/EventStoreContext';
 import type { ScheduleCustomer } from '@/types/customer';
 
 const MAX_POST_SAVE_SCROLL_ATTEMPTS = 20;
-/** 날짜로 맞춘 뒤 고정 머리와 날짜 제목 사이에 두는 간격(px). */
-const DATE_TITLE_GAP_PX = 8;
+/** 날짜·초점을 맞출 때 고정 머리와 그 아래 내용 사이에 두는 간격(px). */
+const HEAD_GAP_PX = 8;
+/** 고정 머리 아래 이만큼 안에 날짜 제목이 들어오면 그 날짜를 보고 있는 것으로 본다(px). */
+const VIEWED_DATE_LINE_PX = 48;
+/** 목록 끝에서 이만큼 안에 있으면, 제목이 머리까지 올라올 수 없는 날짜라도 직접 고른 선택을 지킨다(px). */
+const PICKED_DATE_SLACK_PX = 96;
+
+/** 고정 머리가 실제로 가리는 아래 끝. 머리를 고정하지 않는 화면(휴대폰의 큰 글자)에서는 스크롤 영역의 위 끝이다. */
+function getHeadBottom(scrollSurface: HTMLElement): number {
+  const { top } = scrollSurface.getBoundingClientRect();
+  const head = scrollSurface.querySelector<HTMLElement>('[data-schedule-sticky]');
+  if (!head || getComputedStyle(head).position === 'static') return top;
+  return top + head.offsetHeight;
+}
+
+/**
+ * 머리 높이는 안내 유무·폭·글자 크기로 바뀐다. 날짜 이동과 Tab 초점이 모두 머리 아래에 멈추도록 목록 요소에 알린다.
+ * 스크롤 영역의 scroll-padding-top으로 두면 머리 안의 버튼도 "가려진 것"으로 계산돼, 버튼에 초점만 가도 목록이 위로 밀린다.
+ * 그래서 목록 안의 날짜·행·링크에만 scroll-margin-top으로 준다.
+ */
+function syncHeadCover(scrollSurface: HTMLElement) {
+  const covered = getHeadBottom(scrollSurface) - scrollSurface.getBoundingClientRect().top;
+  scrollSurface.style.setProperty('--schedule-head-cover', `${covered + HEAD_GAP_PX}px`);
+}
 
 export type ScheduleLoadState = 'ready' | 'loading' | 'error';
 
@@ -107,9 +129,6 @@ export function SchedulePage({
     scheduleNavigation?.targetScrollTop ?? adaptiveHost?.schedule.scrollTop ?? 0;
   const initialAgendaTargetId =
     scheduleNavigation?.targetEventId ?? adaptiveHost?.schedule.selectedEventId ?? null;
-  const [todayVisible, setTodayVisible] = useState(() =>
-    scheduleNavigation?.targetScrollTop === undefined ? true : selectedDateKey === todayDateKey,
-  );
   const [selectionRequest, setSelectionRequest] = useState(0);
   const scrollSurfaceRef = useRef<HTMLElement>(null);
   const didInitialAnchor = useRef(false);
@@ -120,6 +139,8 @@ export function SchedulePage({
   const pendingScrollTop = useRef<number | null>(initialScrollTop > 0 ? initialScrollTop : null);
   const shouldScrollToSelection = useRef(!(initialScrollTop > 0 && !initialAgendaTargetId));
   const explicitlySelectedDateKey = useRef<string | null>(null);
+  // 처음 열 때나 직접 골라 정해진 날짜. 스크롤로 다른 날짜가 잡히면 지운다.
+  const pickedDateKey = useRef<string | null>(selectedDateKey);
   const highlightedEventId = eventStore?.highlightedEventId ?? null;
 
   const setSelectedDateKey = useCallback(
@@ -229,7 +250,6 @@ export function SchedulePage({
     sectionSignature,
     selectionRequest,
     sourceEvents.length,
-    todayVisible,
   ]);
 
   useEffect(() => {
@@ -254,11 +274,8 @@ export function SchedulePage({
         );
     if (!element || typeof element.scrollIntoView !== 'function') return;
 
-    // 고정 머리 높이는 안내·정리 필요 유무와 폭에 따라 달라진다. 날짜 제목이 머리 바로 아래에 오도록 맞추기 직전에 잰다.
-    const stickyHead = scrollSurface.querySelector<HTMLElement>('[data-schedule-sticky]');
-    if (!targetEventId && stickyHead) {
-      element.style.scrollMarginTop = `${stickyHead.offsetHeight + DATE_TITLE_GAP_PX}px`;
-    }
+    // 크기 관찰은 한 박자 늦다. 날짜 제목이 머리 바로 아래에 오도록 맞추기 직전에 다시 잰다.
+    syncHeadCover(scrollSurface);
 
     // 일정·날짜로 이동하면 떠나기 전 자리는 버린다. 남겨 두면 나중에 그 자리로 되돌아간다.
     pendingScrollTop.current = null;
@@ -335,16 +352,11 @@ export function SchedulePage({
             top: scrollSurface.scrollTop,
             height: scrollSurface.scrollHeight,
           };
-          // 다른 날짜가 선택돼 있으면 버튼을 남긴다. 오늘이 조금 보인다고 숨기면 목록이 짧아져 되살린 자리가 밀린다.
-          if (selectedDateKey !== todayDateKey) setTodayVisible(false);
           return;
         }
       }
 
-      const surfaceRect = scrollSurface.getBoundingClientRect();
-      const weekStripBottom =
-        scrollSurface.querySelector<HTMLElement>('[data-schedule-sticky]')?.getBoundingClientRect()
-          .bottom ?? surfaceRect.top;
+      const viewedLine = getHeadBottom(scrollSurface) + VIEWED_DATE_LINE_PX;
       const sectionElements = Array.from(
         scrollSurface.querySelectorAll<HTMLElement>('[data-agenda-section][data-date-key]'),
       );
@@ -361,19 +373,35 @@ export function SchedulePage({
               buildVisibleScheduleRange(dateKey).from === visibleWeekFrom),
         );
 
-      const isAtBottom =
-        scrollSurface.scrollHeight > scrollSurface.clientHeight &&
-        scrollSurface.scrollTop + scrollSurface.clientHeight >= scrollSurface.scrollHeight - 1;
-      const nearest = isAtBottom
-        ? sectionRects.at(-1)
-        : (sectionRects.find(({ top }) => top >= Math.max(surfaceRect.top, weekStripBottom)) ??
-          sectionRects.at(-1));
+      const last = sectionRects.at(-1);
+      if (!last) return;
+      const remaining =
+        scrollSurface.scrollHeight - scrollSurface.clientHeight - scrollSurface.scrollTop;
 
-      if (!nearest) return;
+      // 직접 고른 날짜가 목록 끝이라 제목이 기준선에 닿지 못하면, 목록 끝에서 조금 움직이는 동안은 그 선택을 지킨다.
+      const picked = sectionRects.find(({ dateKey }) => dateKey === pickedDateKey.current);
+      const isPickedAtListEnd =
+        picked !== undefined &&
+        picked.dateKey === selectedDateKey &&
+        picked.top - remaining > viewedLine &&
+        remaining <= PICKED_DATE_SLACK_PX;
+
       pendingScrollTop.current = null;
       shouldScrollToSelection.current = false;
-      setSelectedDateKey(nearest.dateKey);
-      setTodayVisible(nearest.dateKey === todayDateKey);
+      if (isPickedAtListEnd) return;
+
+      // 보고 있는 날짜 = 제목이 기준선까지 올라온 마지막 날짜. 긴 날짜 안에서는 끝까지 그 날짜가 남는다.
+      // 목록 끝의 짧은 날짜들은 끝까지 내려도 기준선에 닿지 않는다. 끝에 다가가는 만큼 기준선을 내려 차례로 잡는다.
+      // 실제로 내린 거리보다 더 내리지는 않는다. 한 화면을 조금 넘는 짧은 목록에서 살짝 움직였다고 마지막 날짜로 튀지 않는다.
+      const reachForEnd = Math.min(
+        last.top - remaining - viewedLine - remaining,
+        scrollSurface.scrollTop,
+      );
+      const line = viewedLine + Math.max(0, reachForEnd);
+      const viewed = sectionRects.filter(({ top }) => top <= line).at(-1) ?? sectionRects[0];
+      if (viewed.dateKey === selectedDateKey) return;
+      pickedDateKey.current = null;
+      setSelectedDateKey(viewed.dateKey);
     };
 
     scrollSurface.addEventListener('scroll', updateActiveDate, { passive: true });
@@ -385,25 +413,36 @@ export function SchedulePage({
     selectedDateKey,
     setSelectedDateKey,
     sourceEvents.length,
-    todayDateKey,
     visibleWeekFrom,
   ]);
 
-  useEffect(() => {
-    if (effectiveLoadState !== 'ready' || sourceEvents.length === 0) return;
+  useLayoutEffect(() => {
     const scrollSurface = scrollSurfaceRef.current;
-    const todayAnchor = scrollSurface?.querySelector<HTMLElement>('[data-today-anchor]');
-    if (!scrollSurface || !todayAnchor || typeof IntersectionObserver === 'undefined') return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry) setTodayVisible(entry.isIntersecting);
-      },
-      { root: scrollSurface, threshold: 0.35 },
-    );
-    observer.observe(todayAnchor);
+    const head = scrollSurface?.querySelector<HTMLElement>('[data-schedule-sticky]');
+    if (!scrollSurface || !head) return;
+    syncHeadCover(scrollSurface);
+    if (typeof ResizeObserver === 'undefined') return;
+    let headHeight = head.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      syncHeadCover(scrollSurface);
+      // 좁은 화면에서 "오늘로 돌아가기"가 한 줄 늘어나며 방금 초점이 간 행을 덮으면, 머리 아래로 다시 내린다.
+      const focused = document.activeElement;
+      if (
+        focused?.closest('[data-agenda]') &&
+        scrollSurface.contains(focused) &&
+        head.offsetHeight > headHeight &&
+        focused.getBoundingClientRect().top < getHeadBottom(scrollSurface)
+      ) {
+        focused.scrollIntoView({ block: 'nearest' });
+      }
+      headHeight = head.offsetHeight;
+      // 글자 크기·안내·시각 표시로 내용 높이가 바뀌면 브라우저가 스스로 스크롤을 옮긴다. 사용자가 움직인 것으로 보지 않는다.
+      markScrollAnchor(scrollSurface);
+    });
+    observer.observe(head);
+    if (scrollSurface.firstElementChild) observer.observe(scrollSurface.firstElementChild);
     return () => observer.disconnect();
-  }, [effectiveLoadState, sectionSignature, sourceEvents.length, todayDateKey]);
+  }, [markScrollAnchor]);
 
   useEffect(() => {
     if (!eventStore || !highlightedEventId) return;
@@ -416,14 +455,14 @@ export function SchedulePage({
   const selectDate = useCallback(
     (dateKey: string, targetEventId?: string) => {
       explicitlySelectedDateKey.current = dateKey;
+      pickedDateKey.current = dateKey;
       pendingAgendaTargetId.current = targetEventId ?? null;
       pendingScrollTop.current = null;
       shouldScrollToSelection.current = true;
       setSelectionRequest((request) => request + 1);
       setSelectedDateKey(dateKey);
-      setTodayVisible(dateKey === todayDateKey);
     },
-    [setSelectedDateKey, todayDateKey],
+    [setSelectedDateKey],
   );
 
   // 누르면 버튼이 사라지므로 초점을 주간 띠의 오늘로 옮긴다. 주간 띠는 불러오는 중이나 실패했을 때도 있다.
@@ -445,7 +484,7 @@ export function SchedulePage({
   // 다른 주에서는 목록이 비었거나 불러오는 중이거나 실패해도 돌아갈 길을 둔다. 고객이 없으면 첫 고객 추가만 보여 준다.
   const showTodayReturn = isTodayInAnotherWeek
     ? !(effectiveLoadState === 'ready' && hasNoCustomers)
-    : hasAgenda && !todayVisible;
+    : hasAgenda && selectedDateKey !== todayDateKey;
 
   // 응답이 오지 않는 조회에 갇히지 않게, 불러오는 중에 날짜를 직접 누르면 다시 부른다. 앞 응답은 늦게 와도 버려진다.
   const tapDate = useCallback(
@@ -542,14 +581,25 @@ export function SchedulePage({
           </div>
         </header>
 
-        {/* 고정 영역: "+ 일정"·정리 필요 안내·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
+        {/* 고정 영역: "+ 일정"·정리 필요 안내·"오늘로 돌아가기"·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
         <div data-schedule-sticky className="bg-page sticky top-0 z-20">
-          <div className="flex items-center gap-2 px-4 pt-2 md:px-6">
+          <div className="flex flex-wrap items-center gap-2 px-4 pt-2 md:px-6">
             {showOverdueCue ? (
               <OverdueCue count={overdueEvents.length} onSelect={jumpToLatestOverdue} />
             ) : (
               <div className="min-w-0 flex-1" />
             )}
+            {showTodayReturn ? (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                className="shrink-0 max-sm:order-last max-sm:basis-full"
+                onClick={returnToToday}
+              >
+                {t('schedule.todayReturn')}
+              </Button>
+            ) : null}
             {/* 훑어보러 오는 화면이라 "+ 일정"은 Subtle(Strong 0). 고객 0명 빈 상태 CTA만 Strong 1. */}
             <Button
               type="button"
@@ -578,18 +628,6 @@ export function SchedulePage({
           {/* 저장 알림은 떠 있는 요소라 본문을 밀지 않는다(설계 §1.6). 목록 행 위치가 바뀌지 않는다. */}
           <EventSavedNotice />
         </div>
-
-        {showTodayReturn ? (
-          <div className="px-4 pt-2 md:px-6">
-            <button
-              type="button"
-              onClick={returnToToday}
-              className={buttonVariants({ variant: 'text', size: 'sm' })}
-            >
-              {t('schedule.todayReturn')}
-            </button>
-          </div>
-        ) : null}
 
         {effectiveLoadState === 'loading' ? (
           <AgendaSkeleton />
@@ -652,7 +690,10 @@ export function SchedulePage({
             />
           </div>
         ) : (
-          <div data-agenda className="mt-4 flex flex-col gap-6 px-4 pb-8 md:px-6">
+          <div
+            data-agenda
+            className="mt-4 flex flex-col gap-6 px-4 pb-8 md:px-6 [&_:is(section,article,a,button)]:scroll-mt-(--schedule-head-cover)"
+          >
             {sections.map((section) => (
               <DateSection
                 key={section.dateKey}

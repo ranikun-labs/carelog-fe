@@ -1,5 +1,22 @@
 import { expect, test, useEmptyApplicationSeed, type Page } from './fixtures';
 
+/** 저장한 행이 화면 안에 들어오고 두 프레임 동안 움직이지 않는지 확인한다. */
+async function expectSavedRowSettled(page: Page, descriptor: string) {
+  const row = page.locator('[data-agenda-row]').filter({ hasText: descriptor });
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      row.evaluate(async (element) => {
+        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const before = element.getBoundingClientRect().top;
+        await nextFrame();
+        await nextFrame();
+        return element.getBoundingClientRect().top - before;
+      }),
+    )
+    .toBe(0);
+}
+
 async function prepareScheduleCreate(page: Page, descriptor: string) {
   await page.goto('/app/schedule');
   await page.locator('[data-week-strip] button[data-date-key="2026-08-15"]').click();
@@ -223,6 +240,8 @@ test('Schedule create accepts a fresh same-point or overlapping landing click', 
 
   await page.mouse.click(submitPoint.x, submitPoint.y);
   await expect(page).toHaveURL('/app/schedule');
+  // 저장한 행으로 옮기는 스크롤이 끝나야 그 자리에 무엇이 있는지 잴 수 있다. 먼저 재면 재는 사이 행이 움직인다.
+  await expectSavedRowSettled(page, descriptor);
 
   const landingEventId = await page.evaluate(({ x, y }) => {
     const element = document.elementFromPoint(x, y);
@@ -458,8 +477,10 @@ test('a saved notice does not change the sticky header height or move the agenda
   const sticky = page.locator('[data-schedule-sticky]');
 
   // 알림 없는 고정 영역 높이: 새로 연 일정 화면(저장 알림 없음)에서 잰다.
+  // 저장하면 오늘이 아닌 날짜가 선택되어 "오늘로 돌아가기"가 머리에 생긴다. 같은 날짜를 고른 상태끼리 비교한다.
   await page.goto('/app/schedule');
-  await expect(sticky).toBeVisible();
+  await page.locator('[data-week-strip] button[data-date-key="2026-08-15"]').click();
+  await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toBeVisible();
   const withoutNotice = await sticky.boundingBox();
   if (!withoutNotice) throw new Error('Schedule sticky header has no bounding box.');
 
