@@ -147,16 +147,38 @@ export function SchedulePage({
     overdueEvents.length > 0;
   const sectionSignature = sections.map((section) => section.dateKey).join('|');
 
+  // 지금 화면이 불러왔거나 불러오는 중인 주. 실패하거나 버려진 조회는 지워, 같은 주의 다른 날짜로도 다시 부를 수 있게 한다.
+  const requestedWeek = useRef<{ from: string; load: typeof loadSchedule } | null>(null);
+
+  const readWeek = useCallback(
+    (dateKey: string) => {
+      if (!remoteReadsEnabled || !loadSchedule) return;
+      const range = buildVisibleScheduleRange(dateKey);
+      const request = { from: range.from, load: loadSchedule };
+      requestedWeek.current = request;
+      const forget = () => {
+        if (requestedWeek.current === request) requestedWeek.current = null;
+      };
+      void loadSchedule(range).then((isPublished) => {
+        if (!isPublished) forget();
+      }, forget);
+    },
+    [loadSchedule, remoteReadsEnabled],
+  );
+
+  // 같은 주 안에서는 다시 부르지 않는다. 부르면 목록이 뼈대로 바뀌며 스크롤이 월요일로 돌아간다.
   useEffect(() => {
     if (!remoteReadsEnabled || !loadSchedule || events !== undefined) return;
-    void loadSchedule(buildVisibleScheduleRange(selectedDateKey)).catch(() => undefined);
-  }, [events, loadSchedule, remoteReadsEnabled, selectedDateKey]);
+    const current = requestedWeek.current;
+    const { from } = buildVisibleScheduleRange(selectedDateKey);
+    if (current?.from === from && current.load === loadSchedule) return;
+    readWeek(selectedDateKey);
+  }, [events, loadSchedule, readWeek, remoteReadsEnabled, selectedDateKey]);
 
   const retrySchedule =
     onRetry ??
     (() => {
-      if (!remoteReadsEnabled || !loadSchedule) return;
-      void loadSchedule(buildVisibleScheduleRange(selectedDateKey)).catch(() => undefined);
+      readWeek(selectedDateKey);
     });
 
   useEffect(() => {

@@ -73,7 +73,8 @@ export interface EventStoreValue {
   errorCode: ReturnType<typeof classifyCarelogError> | null;
   getEvent: (eventId: string) => CustomerEvent | undefined;
   getCustomerSnapshot: (customerId: string) => CustomerEventSnapshot | undefined;
-  loadSchedule: (range: CarelogTimeRange) => Promise<void>;
+  /** 응답을 목록에 반영했으면 true, 저장·새 조회·세션 변경으로 버렸으면 false. 실패하면 reject한다. */
+  loadSchedule: (range: CarelogTimeRange) => Promise<boolean>;
   loadCustomerDetail: (customerId: string, now: Date) => Promise<void>;
   loadEvent: (eventId: string) => Promise<CustomerEvent>;
   createEvent: (
@@ -213,11 +214,12 @@ export function EventStoreProvider({
           readGeneration !== scheduleReadGenerationRef.current ||
           mutationEpoch !== mutationEpochRef.current
         ) {
-          return;
+          return false;
         }
         dispatch({ type: 'replace-all', events });
         setScheduleMayBeTruncated(events.length >= SCHEDULE_READ_LIMIT);
         setScheduleLoadState('ready');
+        return true;
       } catch (nextError) {
         if (
           !mountedRef.current ||
@@ -225,7 +227,7 @@ export function EventStoreProvider({
           readGeneration !== scheduleReadGenerationRef.current ||
           mutationEpoch !== mutationEpochRef.current
         ) {
-          return;
+          return false;
         }
         recordError(nextError);
         setScheduleLoadState('error');
