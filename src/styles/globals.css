@@ -392,19 +392,6 @@
   }
 }
 
-/*
- * 일정 고정 머리(정리 필요·100건 안내·주간 띠). 글자 200%(data-text-scaled)에서는 고정을 풀어
- * 머리가 아래 목록을 가리지 않게 한다. 기본 크기에서는 기존처럼 위에 붙는다.
- */
-@utility schedule-sticky-head {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  :root[data-text-scaled] & {
-    position: static;
-  }
-}
-
 @layer base {
   * {
     @apply border-border;
