@@ -761,6 +761,34 @@ for (const width of [375, 1440]) {
     await expect(dateButton(page, SATURDAY)).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test(`wavering at the end of the list keeps the tapped short date at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      today: WEDNESDAY,
+      customers: 'one',
+      counts: SHORT_WEEKEND,
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, SUNDAY);
+    await page.waitForTimeout(700);
+    for (const delta of [-10, 10, -20]) {
+      await wheelBy(page, delta);
+      await expect(dateButton(page, SUNDAY), `after ${delta}px`).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    expect(await defaultDateOfNewEvent(page)).toBe(SUNDAY);
+    await page.locator('[data-event-form-cancel]').click();
+    await expect(dateButton(page, SUNDAY)).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(700);
+    await wheelBy(page, -500);
+    await expect(dateButton(page, SUNDAY)).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test(`"back to today" stays on screen deep inside another week at ${width}`, async ({
     page,
     baseURL,
@@ -1029,22 +1057,31 @@ test('a head that changes height before the user moves is aligned once more', as
       document.head.append(style);
     });
   }, LATE_FONT);
-  await openCappedWeek(page, baseURL!, { width: 375, today: FRIDAY, customers: 'one' });
-  // 다음 방문 카드까지 더 내린 자리라 제목 대신 카드의 아래 간격으로 본다.
-  await expect(page.locator('[data-next-visit]')).toBeInViewport({ ratio: 1 });
+  // 정오에 시작하는 날은 첫 일정이 다음 방문이라 카드 때문에 더 내려가지 않는다. 제목과 머리의 간격만으로 볼 수 있다.
+  await openCappedWeek(page, baseURL!, {
+    width: 375,
+    today: FRIDAY,
+    customers: 'one',
+    firstHour: 12,
+  });
+  const gap = async () => (await titlePlacement(page, FRIDAY)).gapBelowHead;
+  const nearHead = async () => Math.abs((await gap()) - 8);
+  await expect.poll(nearHead).toBeLessThanOrEqual(2);
   await page.waitForTimeout(400);
-  const before = (await nextVisitPlacement(page)).aboveEnd;
+  const headHeight = async () =>
+    (await page.locator('[data-schedule-sticky]').boundingBox())!.height;
+  const tall = await headHeight();
   await page.evaluate(() => document.getElementById('late-font')!.remove());
   await page.waitForTimeout(400);
-  const after = (await nextVisitPlacement(page)).aboveEnd;
-  expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+  expect(tall - (await headHeight())).toBeGreaterThan(20);
+  expect(await nearHead()).toBeLessThanOrEqual(2);
   await expect(dateButton(page, FRIDAY)).toHaveAttribute('aria-pressed', 'true');
 
   // 사용자가 움직인 뒤에는 머리 높이가 바뀌어도 자리를 옮기지 않는다.
   await wheelBy(page, 200);
   await page.addStyleTag({ content: LATE_FONT });
   await page.waitForTimeout(400);
-  expect((await nextVisitPlacement(page)).aboveEnd - before).toBeGreaterThan(100);
+  expect(await gap()).toBeLessThan(-100);
 });
 
 test('the overdue cue moves focus to the row it lands on', async ({ page, baseURL }) => {

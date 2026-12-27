@@ -467,14 +467,18 @@ export function SchedulePage({
       const line = viewedLine + Math.max(0, reachForEnd);
       const viewed = sectionRects.filter(({ top }) => top <= line).at(-1) ?? sectionRects[0];
       const landing = landingDate.current;
-      if (viewed.dateKey !== selectedDateKey && landing?.dateKey === selectedDateKey) {
+      if (landing?.dateKey === selectedDateKey) {
         // 일정으로 옮겨 온 날짜는 제목이 화면 중간에 있을 수 있다. 조금 움직이거나 그 날짜 쪽으로 더 내려가는 동안은 선택을 지키고,
         // 보이는 목록의 1/4 넘게 벗어나면 보고 있는 날짜로 넘긴다.
         const section = sectionRects.find(({ dateKey }) => dateKey === landing.dateKey);
+        // 목록 끝에서는 제목이 기준선 아래인데도 이 날짜로 잡힌다. 이때 기억을 지우면 되돌아 조금만 올라가도 전날로 바뀐다.
+        if (viewed.dateKey === selectedDateKey && section && section.top > viewedLine) return;
         const slack =
           (scrollSurface.getBoundingClientRect().bottom - getHeadBottom(scrollSurface)) / 4;
         const moved = section ? section.top - landing.top : Number.POSITIVE_INFINITY;
-        if (Math.abs(moved) <= slack || (moved < 0 && viewed.dateKey < landing.dateKey)) return;
+        const isStillNear =
+          Math.abs(moved) <= slack || (moved < 0 && viewed.dateKey < landing.dateKey);
+        if (viewed.dateKey !== selectedDateKey && isStillNear) return;
       }
       landingDate.current = null;
       if (viewed.dateKey !== selectedDateKey) setSelectedDateKey(viewed.dateKey);
