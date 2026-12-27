@@ -263,6 +263,8 @@ export const ko: Messages = {
     today: '오늘',
     hasEvents: '일정 있음',
     overdueCueLabel: '선택한 주에 정리 필요 {{count}}개',
+    overdueCueLabelOne: '선택한 주에 정리 필요 1개',
+    now: '지금',
     truncatedNotice: '일정을 100건까지만 불러왔어요. 뒤쪽 날짜는 일부 빠졌을 수 있어요.',
     overdueBadge: '정리 필요',
     overdueMeta: '예정 시각 지남',

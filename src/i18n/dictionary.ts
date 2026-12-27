@@ -239,6 +239,10 @@ export interface Messages {
     today: string;
     hasEvents: string;
     overdueCueLabel: string;
+    /** 정확히 1건일 때. */
+    overdueCueLabelOne: string;
+    /** 지난 일과 남은 일 사이의 현재 시각 선. */
+    now: string;
     truncatedNotice: string;
     overdueBadge: string;
     overdueMeta: string;

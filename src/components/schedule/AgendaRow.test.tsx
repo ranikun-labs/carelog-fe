@@ -164,4 +164,27 @@ describe('AgendaRow', () => {
     const button = screen.getByRole('button', { name: '일정 상세 열기: 일정 제목' });
     expect(button).toHaveAccessibleDescription(/\d{1,2}:\d{2}.*예정/);
   });
+
+  it('reads the customer name and "past its time" for an overdue row, and strikes a cancelled title', () => {
+    const { unmount } = renderRow({
+      id: 'overdue',
+      customerId: 'customer-1',
+      status: 'PLANNED',
+      scheduledAt: '2026-08-11T09:00:00+09:00',
+      descriptor: '지난 일정',
+    });
+    expect(
+      screen.getByRole('button', { name: '일정 상세 열기: 지난 일정' }),
+    ).toHaveAccessibleDescription(/^박세입 \d{2}:\d{2} 정리 필요 예정 시각 지남$/);
+    unmount();
+
+    renderRow({
+      id: 'cancelled',
+      customerId: 'customer-1',
+      status: 'CANCELLED',
+      scheduledAt: '2026-08-12T13:30:00+09:00',
+      descriptor: '취소된 일정',
+    });
+    expect(screen.getByText('취소된 일정')).toHaveClass('line-through');
+  });
 });

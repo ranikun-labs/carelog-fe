@@ -1,4 +1,4 @@
-import type { Page } from './fixtures';
+import type { Page } from '@playwright/test';
 
 /**
  * 글자만 확대(기기의 글자 크기 설정과 같은 효과). 글자 크기 토큰이 px이라 루트 글자 크기만 키우면

@@ -271,7 +271,9 @@ export const en: Messages = {
     weekStripLabel: 'Week schedule',
     today: 'Today',
     hasEvents: 'Events scheduled',
-    overdueCueLabel: '{{count}} event(s) need attention in the selected week',
+    overdueCueLabel: '{{count}} events need attention in the selected week',
+    overdueCueLabelOne: '1 event needs attention in the selected week',
+    now: 'Now',
     truncatedNotice:
       'Only the first 100 events were loaded. Some later dates may be missing events.',
     overdueBadge: 'Needs attention',

@@ -381,17 +381,6 @@
   }
 }
 
-/*
- * RPL-491: 글자가 커지면 시간 열(4.75rem)이 가로 폭을 먹어 본문 열이 링크 최소 터치 폭(44px*2)보다 좁아진다.
- * 확대 시에만 시간 아래로 본문을 쌓아 조작 요소가 행 밖으로 밀려나지 않게 한다.
- */
-@utility agenda-row-stack {
-  :root[data-text-scaled] & {
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-}
-
 @layer base {
   * {
     @apply border-border;

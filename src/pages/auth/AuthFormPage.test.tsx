@@ -157,9 +157,7 @@ it('offers a same-content retry after the registration retry budget runs out', a
   renderSignupWithPort(port);
   await fillValidSignup();
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    '지금은 회원가입을 처리할 수 없어요',
-  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('지금은 회원가입을 처리할 수 없어요');
   fireEvent.click(screen.getByRole('button', { name: '같은 내용으로 다시 시도' }));
 
   expect(await screen.findByText('아직 고객이 없어요')).toBeVisible();

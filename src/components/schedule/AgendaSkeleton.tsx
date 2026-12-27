@@ -1,6 +1,8 @@
+import { AGENDA_GRID, AGENDA_GRID_ROW } from '@/components/schedule/agendaLayout';
 import { useTranslation } from '@/i18n/I18nContext';
+import { cn } from '@/lib/utils';
 
-/** 로딩 자리. DateSection과 같은 카드·행 골격이라 불러온 뒤 레이아웃이 튀지 않는다. */
+/** 로딩 자리. DateSection과 같은 시각·레일·내용 배치라 불러온 뒤 레이아웃이 튀지 않는다. */
 export function AgendaSkeleton() {
   const { t } = useTranslation();
   return (
@@ -10,13 +12,16 @@ export function AgendaSkeleton() {
       aria-label={t('schedule.loadingLabel')}
       className="px-4 pt-4 pb-6 md:px-6"
     >
-      <div className="bg-card rounded-card divide-card divide-y p-1" aria-hidden="true">
-        {[1, 2, 3].map((item) => (
-          <div key={item} className="flex min-h-20 gap-3 px-5 py-3 motion-safe:animate-pulse">
-            <div className="bg-control rounded-badge h-5 w-[4.75rem] shrink-0" />
-            <div className="flex flex-1 flex-col gap-2">
-              <div className="bg-control rounded-badge h-5 w-2/3" />
-              <div className="bg-control rounded-badge h-4 w-1/3" />
+      <div className={AGENDA_GRID} aria-hidden="true">
+        {[1, 2, 3, 4].map((item) => (
+          <div key={item} className={cn(AGENDA_GRID_ROW, 'min-h-16 motion-safe:animate-pulse')}>
+            <div className="py-3 group-data-[stacked]/schedule:hidden">
+              <div className="bg-control rounded-badge h-5" />
+            </div>
+            <div className="bg-control" />
+            <div className="flex flex-col gap-1 py-3">
+              <div className="bg-control rounded-badge h-5 w-[5.5rem]" />
+              <div className="bg-control rounded-badge h-4 w-3/5" />
             </div>
           </div>
         ))}
