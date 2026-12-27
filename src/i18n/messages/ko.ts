@@ -268,7 +268,7 @@ export const ko: Messages = {
     overdueMeta: '예정 시각 지남',
     todayReturn: '오늘로 돌아가기',
     addEvent: '+ 일정',
-    emptyTitle: '아직 일정이 없어요',
+    emptyTitle: '선택한 주에 일정이 없어요',
     emptyDescription: '고객에서 일정을 추가할 수 있어요',
     emptyCustomersAction: '고객 보기',
     emptyCustomersTitle: '먼저 고객을 추가해 주세요',

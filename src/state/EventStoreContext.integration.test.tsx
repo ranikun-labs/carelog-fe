@@ -115,6 +115,7 @@ function TruncationProbe({ week }: { week: { current: 'a' | 'b' } }) {
       >
         create
       </button>
+      <p data-testid="state">{store.scheduleLoadState}</p>
       <p data-testid="truncated">{String(store.scheduleMayBeTruncated)}</p>
       <p data-testid="count">{store.events.length}</p>
     </div>
@@ -156,9 +157,39 @@ describe('schedule truncation flag (server limit 100)', () => {
     await waitFor(() => expect(screen.getByTestId('truncated')).toHaveTextContent('true'));
   });
 
-  it('stays false for an empty week', async () => {
+  it('stays false for an empty week once the read has completed', async () => {
     renderTruncation(async () => []).select('a');
-    await waitFor(() => expect(screen.getByTestId('truncated')).toHaveTextContent('false'));
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('ready'));
+    expect(screen.getByTestId('count')).toHaveTextContent('0');
+    expect(screen.getByTestId('truncated')).toHaveTextContent('false');
+  });
+
+  it('keeps the flag when a save lands during a reload of the same 100-event week', async () => {
+    let reloadCalls = 0;
+    let releaseReload: ((events: CustomerEvent[]) => void) | undefined;
+    const view = renderTruncation((query) => {
+      if (query.from !== WEEK_A.from) return Promise.resolve([]);
+      reloadCalls += 1;
+      if (reloadCalls === 1) return Promise.resolve(manyEvents(100, 'a'));
+      if (reloadCalls === 2) {
+        return new Promise<CustomerEvent[]>((resolve) => {
+          releaseReload = resolve;
+        });
+      }
+      return Promise.resolve(manyEvents(100, 'a'));
+    });
+    view.select('a');
+    await waitFor(() => expect(screen.getByTestId('truncated')).toHaveTextContent('true'));
+    view.select('a');
+    await waitFor(() => expect(reloadCalls).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: 'create' }));
+    await waitFor(() => expect(view.port.create).toHaveBeenCalled());
+    releaseReload?.(manyEvents(100, 'a'));
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('ready'));
+    // 버려진 응답은 목록을 바꾸지 않으므로 상한 여부도 마지막으로 반영한 응답 값 그대로다.
+    expect(reloadCalls).toBe(2);
+    expect(screen.getByTestId('count')).toHaveTextContent('101');
+    expect(screen.getByTestId('truncated')).toHaveTextContent('true');
   });
 
   it('is not turned on by saving one event into a 99-event week', async () => {
@@ -192,7 +223,7 @@ describe('schedule truncation flag (server limit 100)', () => {
     expect(screen.getByTestId('truncated')).toHaveTextContent('false');
   });
 
-  it('is cleared when the newer read fails', async () => {
+  it('keeps the flag paired with the last published list when a newer read fails', async () => {
     let failNext = false;
     const view = renderTruncation(async (query) => {
       if (failNext) throw new Error('network');
@@ -202,7 +233,9 @@ describe('schedule truncation flag (server limit 100)', () => {
     await waitFor(() => expect(screen.getByTestId('truncated')).toHaveTextContent('true'));
     failNext = true;
     view.select('b');
-    await waitFor(() => expect(screen.getByTestId('truncated')).toHaveTextContent('false'));
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('error'));
+    expect(screen.getByTestId('count')).toHaveTextContent('100');
+    expect(screen.getByTestId('truncated')).toHaveTextContent('true');
   });
 
   it('ignores a late 100-event response that a newer 2-event read already superseded', async () => {

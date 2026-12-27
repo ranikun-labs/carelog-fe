@@ -61,6 +61,9 @@ function renderPage(props: React.ComponentProps<typeof SchedulePage> = {}) {
 
 describe('SchedulePage copy for the selected week', () => {
   const truncatedNotice = '일정을 100건까지만 불러왔어요. 뒤쪽 날짜는 일부 빠졌을 수 있어요.';
+  // EventSavedNotice도 빈 role=status 영역을 항상 두므로 문구로 좁힌다.
+  const truncationNotices = () =>
+    screen.queryAllByRole('status').filter((el) => el.textContent?.includes(truncatedNotice));
 
   it('uses the selected-week description', () => {
     renderPage();
@@ -82,17 +85,24 @@ describe('SchedulePage copy for the selected week', () => {
 
   it('shows the 100-event notice only when the week may be truncated', () => {
     const { unmount } = renderPage({ events, scheduleMayBeTruncated: true });
-    expect(screen.getByText(truncatedNotice)).toBeVisible();
+    expect(truncationNotices()).toHaveLength(1);
     unmount();
 
     renderPage({ events, scheduleMayBeTruncated: false });
-    expect(screen.queryByText(truncatedNotice)).not.toBeInTheDocument();
+    expect(truncationNotices()).toHaveLength(0);
   });
 
-  it('announces the 100-event notice as a status region', () => {
+  it('places the 100-event notice in the sticky head, above the week strip', () => {
     renderPage({ events, scheduleMayBeTruncated: true });
-    const notice = screen.getByText(truncatedNotice);
-    expect(notice.closest('[role="status"], [role="note"], [role="alert"]')).not.toBeNull();
+    const [notice] = truncationNotices();
+    const sticky = document.querySelector('[data-schedule-sticky]');
+    expect(sticky).not.toBeNull();
+    expect(sticky?.contains(notice)).toBe(true);
+    const weekStrip = sticky?.querySelector('[aria-label="주간 일정"]');
+    expect(weekStrip).not.toBeNull();
+    expect(
+      notice.compareDocumentPosition(weekStrip as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('words an empty date as loaded events only when the week may be truncated', () => {
@@ -303,7 +313,7 @@ describe('SchedulePage', () => {
 
   it('separates empty and error states while keeping the navigation baseline', () => {
     const { unmount } = renderPage({ events: [], customers });
-    expect(screen.getByText('아직 일정이 없어요')).toBeVisible();
+    expect(screen.getByText('선택한 주에 일정이 없어요')).toBeVisible();
     expect(screen.getByRole('link', { name: '고객 보기' })).toHaveAttribute(
       'href',
       '/app/customers',
@@ -314,7 +324,7 @@ describe('SchedulePage', () => {
     renderPage({ loadState: 'error' });
     expect(screen.getByText('일정을 불러오지 못했어요')).toBeVisible();
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeVisible();
-    expect(screen.queryByText('아직 일정이 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByText('선택한 주에 일정이 없어요')).not.toBeInTheDocument();
   });
 
   it('routes Customer=0 to the first-customer flow instead of the event-empty contract', () => {
@@ -324,7 +334,7 @@ describe('SchedulePage', () => {
     const firstCustomerCta = screen.getByRole('link', { name: '첫 고객 추가' });
     expect(firstCustomerCta).toHaveAttribute('href', '/app/customers/new');
     expect(firstCustomerCta).toHaveClass('bg-primary', 'min-h-(--control-h)');
-    expect(screen.queryByText('아직 일정이 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByText('선택한 주에 일정이 없어요')).not.toBeInTheDocument();
   });
 
   it('opens Event Detail from a row and Customer Detail from the customer target', () => {
