@@ -680,6 +680,105 @@ for (const width of [375, 1440]) {
   }
 }
 
+/** 목록을 손으로 delta만큼 굴리고, 늦은 scroll 이벤트까지 지나가게 기다린다. */
+async function wheelBy(page: Page, delta: number) {
+  const box = (await surfaceOf(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, delta);
+  await page.waitForTimeout(400);
+}
+
+for (const width of [375, 1440]) {
+  // 긴 날짜의 가운데를 보고 있으면 선택과 "+ 일정"의 날짜는 그 날짜다. 다음 날 제목이 머리에 닿아야 넘어간다.
+  test(`scrolling inside a long date keeps it selected until the next title arrives at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, { width, today: WEEK[0]!, customers: 'one' });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, WEDNESDAY);
+    await page.waitForTimeout(700);
+    await wheelBy(page, 300);
+    await expect(dateButton(page, WEDNESDAY)).toHaveAttribute('aria-pressed', 'true');
+    await expect(async () => {
+      await wheelBy(page, 60);
+      expect((await titlePlacement(page, WEEK[3]!)).gapBelowHead).toBeLessThan(48);
+    }).toPass({ timeout: 20_000, intervals: [0] });
+    await expect(dateButton(page, WEEK[3]!)).toHaveAttribute('aria-pressed', 'true');
+    await wheelBy(page, 300);
+    expect(await defaultDateOfNewEvent(page)).toBe(WEEK[3]);
+  });
+
+  test(`short dates at the end of the list are picked in turn while scrolling at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      today: WEDNESDAY,
+      customers: 'one',
+      counts: SHORT_WEEKEND,
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, WEEK[4]!);
+    await page.waitForTimeout(700);
+    const passed = new Set<string | null>();
+    for (let step = 0; step < 60; step += 1) {
+      await page.mouse.move(width / 2, 600);
+      await page.mouse.wheel(0, 40);
+      await page.waitForTimeout(40);
+      passed.add(await selectedDateOf(page));
+    }
+    expect([...passed]).toEqual([WEEK[4], SATURDAY, SUNDAY]);
+    // 끝에서 토요일을 누르고 살짝 움직여도 누른 날짜가 남는다.
+    await tapDateAndExpectTitleVisible(page, SATURDAY);
+    await page.waitForTimeout(700);
+    await wheelBy(page, -20);
+    await expect(dateButton(page, SATURDAY)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test(`"back to today" stays on screen deep inside another week at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, { width, today: WEDNESDAY, customers: 'one' });
+    await expect(capNotice(page)).toBeInViewport();
+    await goToDate(page, NEXT_MONDAY);
+    await expect(page.getByText('다음 주 시험 23')).toHaveCount(1);
+    await wheelDownTo(page, NEXT_FRIDAY);
+    const back = page.getByRole('button', { name: '오늘로 돌아가기' });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-schedule-sticky]').filter({ has: back })).toHaveCount(1);
+  });
+
+  test(`keyboard focus going up is never hidden under the head at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, { width, today: WEDNESDAY, customers: 'one' });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, WEDNESDAY);
+    await page
+      .locator(`[data-agenda-section][data-date-key="${WEDNESDAY}"] [data-agenda-row] button`)
+      .first()
+      .focus();
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press('Shift+Tab');
+      const hiddenBy = await page.evaluate(() => {
+        const head = document.querySelector('[data-schedule-sticky]')!.getBoundingClientRect();
+        return head.bottom - document.activeElement!.getBoundingClientRect().top;
+      });
+      expect(hiddenBy).toBeLessThanOrEqual(0);
+    }
+
+    // 머리 안의 버튼으로 초점이 가도 보던 자리는 그대로다.
+    const before = await surfaceOf(page).evaluate((el) => el.scrollTop);
+    await page.locator('[data-schedule-add-event]').focus();
+    await page.waitForTimeout(200);
+    expect(await surfaceOf(page).evaluate((el) => el.scrollTop)).toBe(before);
+  });
+}
+
 test('with event detail open beside the list, other dates can still be picked at 1440', async ({
   page,
   baseURL,
