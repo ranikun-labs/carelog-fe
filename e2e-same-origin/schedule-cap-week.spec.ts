@@ -22,6 +22,8 @@ type Mode = {
   delayMs?: number;
   /** true면 WeekReads.isFailing을 끌 때까지 주간 조회가 실패한다. */
   startsFailing?: boolean;
+  /** true면 다음 주에 일정이 없다. */
+  isNextWeekEmpty?: boolean;
   /** true면 WeekReads.isHanging을 끌 때까지 주간 조회에 답하지 않는다. */
   startsHanging?: boolean;
 };
@@ -215,7 +217,7 @@ async function forceHundredEventWeek(
         status: 200,
         message: 'ok',
         data: [
-          ...(isCappedWeek ? data : nextWeekEvents(customerId)),
+          ...(isCappedWeek ? data : mode.isNextWeekEmpty ? [] : nextWeekEvents(customerId)),
           ...(from ? saved.filter(inWeek(from)) : saved),
         ],
       }),
@@ -586,6 +588,96 @@ for (const width of [375, 1440]) {
     await tapDateAndExpectTitleVisible(page, WEEK[1]!);
     expect(reads.from.length).toBe(before + 1);
   });
+}
+
+/** "+ 일정"을 열어 기본으로 채워진 날짜를 읽는다. */
+async function defaultDateOfNewEvent(page: Page): Promise<string> {
+  await page.locator('[data-schedule-add-event]').click();
+  await page.locator('[data-customer-selector-option]').first().click();
+  return (await page.locator('[data-event-field="scheduledAt"]').inputValue()).slice(0, 10);
+}
+
+const selectedDateOf = (page: Page) =>
+  page.locator('[data-week-strip] button[aria-pressed="true"]').getAttribute('data-date-key');
+
+for (const width of [375, 1440]) {
+  test(`cancelling a new event near the end of the list keeps the tapped date at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      today: WEDNESDAY,
+      customers: 'one',
+      counts: SHORT_WEEKEND,
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, SATURDAY);
+    expect(await defaultDateOfNewEvent(page)).toBe(SATURDAY);
+    await page.locator('[data-event-form-cancel]').click();
+    await expect(page).toHaveURL(/\/app\/schedule$/);
+    await expect.poll(async () => (await titlePlacement(page, SATURDAY)).visible).toBe(true);
+    await page.waitForTimeout(700);
+    await expect(dateButton(page, SATURDAY)).toHaveAttribute('aria-pressed', 'true');
+    expect((await titlePlacement(page, SATURDAY)).visible).toBe(true);
+  });
+
+  test(`a new event starts on the date reached by scrolling after a save at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, { width, today: WEEK[0]!, customers: 'one' });
+    await expect(capNotice(page)).toBeInViewport();
+    await saveEventAt(page, WEEK[4]!);
+    const box = (await surfaceOf(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(async () => {
+      await page.mouse.wheel(0, -300);
+      await page.waitForTimeout(40);
+      expect(await selectedDateOf(page)).toBe(WEEK[1]);
+    }).toPass({ timeout: 15_000, intervals: [0] });
+    await page.waitForTimeout(400);
+    const shown = await selectedDateOf(page);
+    expect(shown).not.toBe(WEEK[4]);
+    expect(await defaultDateOfNewEvent(page)).toBe(shown);
+  });
+
+  for (const state of ['ready', 'empty', 'loading', 'error'] as const) {
+    test(`"back to today" works by keyboard while another week is ${state} at ${width}`, async ({
+      page,
+      baseURL,
+    }) => {
+      const reads = await openCappedWeek(page, baseURL!, {
+        width,
+        today: WEDNESDAY,
+        customers: 'one',
+        isNextWeekEmpty: state === 'empty',
+      });
+      await expect(capNotice(page)).toBeInViewport();
+      reads.isHanging = state === 'loading';
+      reads.isFailing = state === 'error';
+      await goToDate(page, NEXT_FRIDAY);
+      const shown = {
+        ready: page.getByText('다음 주 시험 23'),
+        empty: page.getByText('선택한 주에 일정이 없어요'),
+        loading: page.getByRole('status', { name: '일정을 불러오는 중' }),
+        error: page.getByRole('button', { name: '다시 시도' }),
+      }[state];
+      await expect(shown).toHaveCount(1);
+      reads.isHanging = false;
+      reads.isFailing = false;
+
+      const back = page.getByRole('button', { name: '오늘로 돌아가기' });
+      await expect(back).toHaveCount(1);
+      await back.focus();
+      await page.keyboard.press('Enter');
+      await expect(capNotice(page)).toBeInViewport();
+      await expect(dateButton(page, WEDNESDAY)).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(async () => (await titlePlacement(page, WEDNESDAY)).visible).toBe(true);
+      // 누른 버튼이 사라져도 초점은 주간 띠의 오늘에 남는다.
+      await expect(dateButton(page, WEDNESDAY)).toBeFocused();
+    });
+  }
 }
 
 test('with event detail open beside the list, other dates can still be picked at 1440', async ({

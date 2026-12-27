@@ -100,6 +100,44 @@ describe('schedule page target navigation without remount (MAJOR-02 regression)'
     await waitFor(() => expect(scrollTargets).toContain('near'));
   });
 
+  it('keeps the saved date when the jump had to be aligned again', async () => {
+    // 첫 맞춤(640) 뒤 레이아웃이 밀려 행이 화면 밖이 되고, 다시 맞추면 900에 선다.
+    const alignedTops = [640, 900];
+    let jumps = 0;
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const surface = this.closest<HTMLElement>('[data-schedule-page]')!;
+        if (this.dataset.eventId === 'far') {
+          surface.scrollTop = alignedTops[Math.min(jumps, 1)]!;
+          jumps += 1;
+        }
+      },
+    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const surface = this.closest<HTMLElement>('[data-schedule-page]');
+      const isOutside = this.dataset.eventId === 'far' && surface?.scrollTop !== 900;
+      return isOutside ? new DOMRect(0, 5000, 10, 10) : originalRect.call(this);
+    });
+    const { container } = renderWithTarget({
+      to: '/app/schedule',
+      state: { adaptiveRoot: 'schedule', targetEventId: 'far', targetDateKey: '2026-08-20' },
+    });
+    await waitFor(() => expect(jumps).toBe(2));
+    const surface = container.querySelector<HTMLElement>('[data-schedule-page]')!;
+    // 다시 맞춘 스크롤이 내는 이벤트. 사용자가 움직인 게 아니므로 날짜가 바뀌면 안 된다.
+    act(() => {
+      surface.dispatchEvent(new Event('scroll'));
+      surface.dispatchEvent(new Event('scroll'));
+    });
+    expect(
+      container.querySelector('[data-week-strip] button[aria-pressed="true"]'),
+    ).toHaveAttribute('data-date-key', '2026-08-20');
+  });
+
   it('after a target was handled, a later render does not scroll to it again', async () => {
     const { rerender } = renderWithTarget({
       to: '/app/schedule',
