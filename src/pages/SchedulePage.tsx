@@ -335,8 +335,8 @@ export function SchedulePage({
             top: scrollSurface.scrollTop,
             height: scrollSurface.scrollHeight,
           };
-          // 선택은 그대로 두고 버튼만 맞춘다. 오늘이 조금 보인다고 숨기면 목록이 짧아져 되살린 자리가 밀린다.
-          setTodayVisible(selectedDateKey === todayDateKey);
+          // 다른 날짜가 선택돼 있으면 버튼을 남긴다. 오늘이 조금 보인다고 숨기면 목록이 짧아져 되살린 자리가 밀린다.
+          if (selectedDateKey !== todayDateKey) setTodayVisible(false);
           return;
         }
       }
