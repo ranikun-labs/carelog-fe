@@ -20,7 +20,7 @@ import {
 } from '@/components/schedule/agendaModel';
 import { EventSavedNotice } from '@/components/schedule/EventSavedNotice';
 import { OverdueCue } from '@/components/schedule/OverdueCue';
-import { useMinuteTick } from '@/components/schedule/useMinuteTick';
+import { useCurrentMinute } from '@/components/schedule/useCurrentMinute';
 import { WeekStrip } from '@/components/schedule/WeekStrip';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -125,8 +125,7 @@ export function SchedulePage({
   scheduleMayBeTruncated,
   onRetry,
 }: SchedulePageProps) {
-  useMinuteTick(fixedNow === undefined);
-  const now = fixedNow ?? new Date();
+  const now = useCurrentMinute(fixedNow);
   const isPrimaryScrollPane = usePrimaryScrollPane();
   const { t } = useTranslation();
   const navigate = useNavigate();

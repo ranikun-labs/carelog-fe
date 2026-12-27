@@ -90,3 +90,28 @@ describe('SchedulePage "now" line', () => {
     expect(screen.getByRole('button', { name: '오늘로 돌아가기' })).toBeVisible();
   });
 });
+
+it('opens on today even when the events arrive before the customers', () => {
+  const scrolledTo: string[] = [];
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolledTo.push(this.dataset.dateKey ?? '');
+  };
+  const page = (customers: { id: string; displayName: string }[]) => (
+    <MemoryRouter initialEntries={['/app/schedule']}>
+      <I18nProvider locale="ko">
+        <CustomerStoreProvider>
+          <SchedulePage events={events} customers={customers} now={new Date(2026, 7, 11, 13)} />
+        </CustomerStoreProvider>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+  try {
+    const { rerender } = render(page([]));
+    expect(scrolledTo).toEqual([]);
+    rerender(page([{ id: 'customer-1', displayName: '가상 고객' }]));
+    expect(scrolledTo).toEqual(['2026-08-11']);
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original;
+  }
+});
