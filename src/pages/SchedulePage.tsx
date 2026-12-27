@@ -1,6 +1,6 @@
 import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { StateView } from '@ranikun-labs/react-ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { EmptyState } from '@/components/common/EmptyState';
@@ -110,6 +110,9 @@ export function SchedulePage({
   );
   const [selectionRequest, setSelectionRequest] = useState(0);
   const scrollSurfaceRef = useRef<HTMLElement>(null);
+  const stickyHeadRef = useRef<HTMLDivElement>(null);
+  // 고정 머리가 목록을 가리는 높이(px). 고정이 풀리면 0. 날짜 제목 여백과 활성 날짜 계산이 같은 값을 쓴다.
+  const [stickyHeadOffset, setStickyHeadOffset] = useState(0);
   const didInitialAnchor = useRef(false);
   const didSkipInitialScroll = useRef(false);
   const initialAnchor = useRef<{ top: number; height: number; at: number } | null>(null);
@@ -137,7 +140,32 @@ export function SchedulePage({
     [selectedDateKey, sourceEvents, todayDateKey],
   );
   const showTruncatedNotice =
-    effectiveLoadState === 'ready' && mayBeTruncated && sourceEvents.length > 0;
+    effectiveLoadState === 'ready' && !hasNoCustomers && mayBeTruncated && sourceEvents.length > 0;
+
+  // 머리 높이는 안내·정리 필요가 생기거나 사라질 때, 폭이 바뀔 때, 글자 크기로 고정이 풀릴 때 다시 잰다.
+  useLayoutEffect(() => {
+    const head = stickyHeadRef.current;
+    if (!head) return;
+    const measure = () => {
+      const sticky = getComputedStyle(head).position === 'sticky';
+      const next = sticky ? Math.ceil(head.getBoundingClientRect().height) : 0;
+      setStickyHeadOffset((current) => (current === next ? current : next));
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(head);
+    const mutations = new MutationObserver(measure);
+    mutations.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-text-scaled', 'style', 'class'],
+    });
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      mutations.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
   const showOverdueCue =
     effectiveLoadState === 'ready' &&
     !hasNoCustomers &&
@@ -265,9 +293,8 @@ export function SchedulePage({
       }
 
       const surfaceRect = scrollSurface.getBoundingClientRect();
-      const weekStripBottom =
-        scrollSurface.querySelector<HTMLElement>('[data-schedule-sticky]')?.getBoundingClientRect()
-          .bottom ?? surfaceRect.top;
+      // 고정 머리 아래에서 시작하는 첫 날짜. 스크롤 맞춤(scroll-margin)과 같은 값이다.
+      const headBottom = surfaceRect.top + stickyHeadOffset;
       const sectionElements = Array.from(
         scrollSurface.querySelectorAll<HTMLElement>('[data-agenda-section][data-date-key]'),
       );
@@ -283,8 +310,7 @@ export function SchedulePage({
         scrollSurface.scrollTop + scrollSurface.clientHeight >= scrollSurface.scrollHeight - 1;
       const nearest = isAtBottom
         ? sectionRects.at(-1)
-        : (sectionRects.find(({ top }) => top >= Math.max(surfaceRect.top, weekStripBottom)) ??
-          sectionRects.at(-1));
+        : (sectionRects.find(({ top }) => top >= headBottom) ?? sectionRects.at(-1));
 
       if (!nearest) return;
       shouldScrollToSelection.current = false;
@@ -295,7 +321,14 @@ export function SchedulePage({
     scrollSurface.addEventListener('scroll', updateActiveDate, { passive: true });
 
     return () => scrollSurface.removeEventListener('scroll', updateActiveDate);
-  }, [effectiveLoadState, sectionSignature, setSelectedDateKey, sourceEvents.length, todayDateKey]);
+  }, [
+    effectiveLoadState,
+    sectionSignature,
+    setSelectedDateKey,
+    sourceEvents.length,
+    stickyHeadOffset,
+    todayDateKey,
+  ]);
 
   useEffect(() => {
     if (effectiveLoadState !== 'ready' || sourceEvents.length === 0) return;
@@ -415,7 +448,7 @@ export function SchedulePage({
         </header>
 
         {/* 고정 영역: "+ 일정"·정리 필요 안내·주간 띠. 오늘로 자동 스크롤돼 열려도 항상 화면 안에 있다(F3 C-03). */}
-        <div data-schedule-sticky className="bg-page schedule-sticky-head">
+        <div ref={stickyHeadRef} data-schedule-sticky className="bg-page schedule-sticky-head">
           <div className="flex items-center gap-2 px-4 pt-2 md:px-6">
             {showOverdueCue ? (
               <OverdueCue count={overdueEvents.length} onSelect={jumpToLatestOverdue} />
@@ -535,6 +568,7 @@ export function SchedulePage({
                   onOpen={openEvent}
                   highlightedEventId={highlightedEventId}
                   mayBeTruncated={mayBeTruncated}
+                  scrollMarginTop={stickyHeadOffset}
                 />
               ))}
             </div>

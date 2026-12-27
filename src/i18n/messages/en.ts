@@ -239,7 +239,7 @@ export const en: Messages = {
       partialEvents: 'All events could not be loaded. Showing only known events.',
       eventsLoaded: 'Events have been reloaded.',
       additionalUpcoming: '{{count}} more upcoming',
-      overdueCount: 'Of the loaded events, {{count}} need attention',
+      overdueCount: 'Needs attention: {{count}} of the loaded events',
       overdueHint: 'The planned time has passed. If it happened, mark it recorded.',
       memoTitle: 'Memo',
     },

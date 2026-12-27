@@ -16,6 +16,8 @@ interface DateSectionProps {
   highlightedEventId?: string | null;
   /** 서버 응답이 상한에 닿아 뒤쪽 날짜가 빠졌을 수 있을 때 true. 빈 날짜 문구를 "불러온"으로 좁힌다. */
   mayBeTruncated?: boolean;
+  /** 고정 머리가 가리는 높이(px). 날짜로 맞출 때 제목이 머리 아래에 보이게 한다. */
+  scrollMarginTop?: number;
 }
 
 /**
@@ -30,6 +32,7 @@ export function DateSection({
   onOpen,
   highlightedEventId,
   mayBeTruncated = false,
+  scrollMarginTop = 0,
 }: DateSectionProps) {
   const { locale, t } = useTranslation();
   const isToday = section.dateKey === getDateKeyFromDate(now);
@@ -41,7 +44,7 @@ export function DateSection({
       data-agenda-section
       data-date-key={section.dateKey}
       data-today-anchor={isToday ? true : undefined}
-      className="scroll-mt-40"
+      style={{ scrollMarginTop }}
     >
       <header className="flex min-h-9 items-baseline justify-between gap-3 px-1 pb-2">
         <h2 id={headingId} className="type-section-title text-foreground break-keep">
