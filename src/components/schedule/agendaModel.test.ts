@@ -7,6 +7,7 @@ import {
   getAgendaCoordinate,
   getAgendaStatusPresentation,
   getDefaultPlannedDateTimeLocal,
+  getNextVisit,
   getOverdueEvents,
   getWeekDaysForDate,
   hasSameInstant,
@@ -210,5 +211,36 @@ describe('getDefaultPlannedDateTimeLocal', () => {
         expect(new Date(value).getTime()).toBeGreaterThan(at.getTime());
       }
     }
+  });
+});
+
+describe('getNextVisit', () => {
+  const visit = (id: string, scheduledAt: string, status: 'PLANNED' | 'CANCELLED' = 'PLANNED') =>
+    ({ id, customerId: 'customer-1', status, scheduledAt }) as CustomerEvent;
+
+  it('picks the nearest planned event left today, skipping overdue, cancelled, recorded and other dates', () => {
+    const picked = getNextVisit(
+      [
+        visit('later', '2026-08-11T17:00:00+09:00'),
+        visit('nearest', '2026-08-11T15:00:00+09:00'),
+        visit('overdue', '2026-08-11T09:00:00+09:00'),
+        visit('cancelled', '2026-08-11T13:00:00+09:00', 'CANCELLED'),
+        {
+          id: 'recorded',
+          customerId: 'customer-1',
+          status: 'OCCURRED',
+          occurredAt: '2026-08-11T12:30:00+09:00',
+        },
+        visit('tomorrow', '2026-08-12T09:00:00+09:00'),
+      ],
+      now,
+    );
+    expect(picked?.id).toBe('nearest');
+  });
+
+  it('counts an event starting right now as next, and finds none once today is done', () => {
+    expect(getNextVisit([visit('now', '2026-08-11T12:00:00+09:00')], now)?.id).toBe('now');
+    expect(getNextVisit([visit('tomorrow', '2026-08-12T09:00:00+09:00')], now)).toBeUndefined();
+    expect(getNextVisit([], now)).toBeUndefined();
   });
 });

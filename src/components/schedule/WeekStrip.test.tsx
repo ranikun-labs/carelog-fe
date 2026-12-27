@@ -66,7 +66,7 @@ describe('WeekStrip', () => {
     const buttons = [...strip.querySelectorAll('button')];
     expect(buttons).toHaveLength(7);
     for (const button of buttons) {
-      expect(button).toHaveClass('min-h-14', 'min-w-11');
+      expect(button).toHaveClass('min-h-14', 'min-w-[44px]');
     }
     // 11px(text-[0.6875rem]) 회귀 방지: 요일·날짜 글자는 type-* 역할만 쓴다.
     expect(strip.innerHTML).not.toMatch(/text-\[/);

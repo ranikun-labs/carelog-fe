@@ -101,6 +101,22 @@ export function getOverdueEvents(
     });
 }
 
+/** 다음 방문: 오늘 남은 예정 가운데 가장 가까운 1건. 정리 필요·취소·기록됨·다른 날짜는 넣지 않는다. */
+export function getNextVisit(
+  events: readonly CustomerEvent[],
+  now: Date,
+): PlannedCustomerEvent | undefined {
+  const todayDateKey = getDateKeyFromDate(now);
+  return events
+    .filter(
+      (event): event is PlannedCustomerEvent =>
+        event.status === 'PLANNED' &&
+        getAgendaDateKey(event) === todayDateKey &&
+        Date.parse(event.scheduledAt) >= now.getTime(),
+    )
+    .sort(compareEventsByAgendaCoordinate)[0];
+}
+
 export function formatOverdueCount(count: number): string {
   return count >= 10 ? '9+' : String(count);
 }

@@ -56,7 +56,7 @@ export function WeekStrip({ days, selectedDateKey, eventDateKeys, onSelect }: We
                 aria-label={`${weekday} ${day.dayOfMonth}${day.isToday ? `, ${t('schedule.today')}` : ''}${hasEvents ? `, ${t('schedule.hasEvents')}` : ''}`}
                 onClick={() => onSelect(day.dateKey)}
                 className={cn(
-                  'rounded-control relative flex min-h-14 w-full min-w-11 flex-col items-center justify-center gap-0.5 px-1 transition-colors',
+                  'rounded-control relative flex min-h-14 w-full min-w-[44px] flex-col items-center justify-center gap-0.5 px-1 transition-colors',
                   active
                     ? 'bg-brand-subtle text-brand-deep inset-ring-primary inset-ring-2'
                     : 'text-foreground hover:bg-inset',

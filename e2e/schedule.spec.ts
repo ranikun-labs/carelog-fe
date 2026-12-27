@@ -84,6 +84,8 @@ test('agenda row and customer target open their separate destinations', async ({
 });
 
 test('agenda scroll keeps the selected date inside the WeekStrip week', async ({ page }) => {
+  // 키 큰 화면에서는 목록 전체가 거의 한 화면에 들어와 오늘이 계속 보인다. 실제로 내려야 하는 높이에서 본다.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 700 });
   await page.goto('/app/schedule');
 
   const targetSection = page.locator('[data-agenda-section][data-date-key="2026-07-05"]');

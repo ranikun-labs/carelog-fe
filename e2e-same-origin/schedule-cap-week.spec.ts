@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { handleDevEdgeRequest, type DevEdgeEnv } from '../worker/src/dev-edge';
+import { zoomText } from '../e2e/textZoom';
 import { createMockGateway } from './mock-gateway';
 
 // RPL-654: 주간 일정이 100건에서 잘린 경우(상한 안내)와 날짜 선택 스크롤을 같은 엣지 경로로 시험한다.
@@ -239,9 +240,14 @@ async function forceHundredEventWeek(
 async function openCappedWeek(
   page: Page,
   baseURL: string,
-  { width, today, ...mode }: Mode & { width: number; today: string },
+  {
+    width,
+    height = width === 1440 ? 900 : 812,
+    today,
+    ...mode
+  }: Mode & { width: number; height?: number; today: string },
 ) {
-  await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 });
+  await page.setViewportSize({ width, height });
   await fixToday(page, today);
   const customerId = await signUpAndCreateCustomer(page, baseURL);
   const reads = await forceHundredEventWeek(page, customerId, mode);
@@ -764,11 +770,13 @@ for (const width of [375, 1440]) {
       .focus();
     for (let step = 0; step < 12; step += 1) {
       await page.keyboard.press('Shift+Tab');
-      const hiddenBy = await page.evaluate(() => {
-        const head = document.querySelector('[data-schedule-sticky]')!.getBoundingClientRect();
-        return head.bottom - document.activeElement!.getBoundingClientRect().top;
-      });
-      expect(hiddenBy).toBeLessThanOrEqual(0);
+      // 좁은 화면에서 "오늘로 돌아가기"가 생기며 머리가 한 줄 늘어나면 다음 프레임에 자리를 다시 맞춘다.
+      const hiddenBy = () =>
+        page.evaluate(() => {
+          const head = document.querySelector('[data-schedule-sticky]')!.getBoundingClientRect();
+          return head.bottom - document.activeElement!.getBoundingClientRect().top;
+        });
+      await expect.poll(hiddenBy).toBeLessThanOrEqual(0);
     }
 
     // 머리 안의 버튼으로 초점이 가도 보던 자리는 그대로다.
@@ -798,29 +806,128 @@ test('with event detail open beside the list, other dates can still be picked at
   await expect(page.locator('[data-event-detail-page]')).toBeVisible();
 });
 
-test('at 200% root text size the head stays pinned and re-tapping shows the title under it', async ({
-  page,
-  baseURL,
-}) => {
-  await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
-  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-  await expect(page.locator('html')).toHaveAttribute('data-text-scaled', '');
-  await tapDateAndExpectTitleVisible(page, WEDNESDAY);
-  // 머리를 고정한 채로도 제목 아래 첫 일정이 온전히 보인다(고정을 풀 필요가 없다는 근거).
-  const firstRowVisible = await page.evaluate((key) => {
-    const row = document
-      .querySelector(`[data-agenda-section][data-date-key="${key}"] [data-agenda-row]`)!
-      .getBoundingClientRect();
-    const head = document.querySelector('[data-schedule-sticky]')!;
+/** 다음 방문 카드가 가려지는 머리와 화면 아래 끝에서 각각 얼마나 떨어져 있는지 잰다. */
+async function nextVisitPlacement(page: Page) {
+  return page.evaluate(() => {
     const surface = document.querySelector('[data-schedule-page]')!.getBoundingClientRect();
-    return (
-      getComputedStyle(head).position === 'sticky' &&
-      row.top >= head.getBoundingClientRect().bottom &&
-      row.bottom <= surface.bottom
-    );
-  }, WEDNESDAY);
-  expect(firstRowVisible).toBe(true);
+    const head = document.querySelector('[data-schedule-sticky]')!.getBoundingClientRect();
+    const card = document.querySelector('[data-next-visit]')!.getBoundingClientRect();
+    return { belowHead: card.top - head.bottom, aboveEnd: surface.bottom - card.bottom };
+  });
+}
+
+for (const [width, height] of [
+  [1440, 900],
+  [375, 812],
+  [320, 568],
+] as const) {
+  // 앞선 일정이 많은 날에도 다음 방문 카드가 머리에 가리지 않고 화면 안에 다 들어온다.
+  test(`first open shows the whole next visit with today selected at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      height,
+      today: WEDNESDAY,
+      customers: 'one',
+      counts: SHORT_WEEKEND,
+    });
+    await expect(page.locator('[data-next-visit]')).toHaveCount(1);
+    await expect(async () => {
+      const { belowHead, aboveEnd } = await nextVisitPlacement(page);
+      expect(belowHead).toBeGreaterThanOrEqual(0);
+      expect(aboveEnd).toBeGreaterThanOrEqual(0);
+    }).toPass({ timeout: 5_000 });
+    await page.waitForTimeout(1_200);
+    await expect(dateButton(page, WEDNESDAY)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toHaveCount(0);
+  });
+
+  test(`first open on an empty today at the end of the list keeps today at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width,
+      height,
+      today: WEEK[4]!,
+      customers: 'one',
+      counts: [28, 28, 28, 16, 0, 0, 0],
+    });
+    await expect.poll(async () => (await titlePlacement(page, WEEK[4]!)).visible).toBe(true);
+    await expect(page.locator('[data-now-line]')).toBeInViewport();
+    await page.waitForTimeout(1_200);
+    await expect(dateButton(page, WEEK[4]!)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toHaveCount(0);
+    await wheelBy(page, -300);
+    await expect(dateButton(page, WEEK[3]!)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '오늘로 돌아가기' })).toBeVisible();
+  });
+}
+
+test('the overdue cue moves focus to the row it lands on', async ({ page, baseURL }) => {
+  await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'one' });
+  await page.locator('[data-overdue-cue] button').click();
+  const landed = page.locator('[data-agenda-row]').filter({ has: page.locator(':focus') });
+  await expect(landed).toHaveCount(1);
+  await expect(landed).toBeInViewport({ ratio: 1 });
+  await expect(landed.locator('[data-agenda-rail]')).toHaveAttribute('data-agenda-rail', 'warning');
 });
+
+// 큰 글자에서는 머리가 화면을 다 차지하므로 고정을 푼다. 글자 크기 설정이 전해지는 두 방식을 모두 본다.
+for (const way of ['root font size', 'every rendered text'] as const) {
+  test(`at 200% by ${way}, a 320x568 phone unpins the head and rows stay readable`, async ({
+    page,
+    baseURL,
+  }) => {
+    await openCappedWeek(page, baseURL!, {
+      width: 320,
+      height: 568,
+      today: WEDNESDAY,
+      customers: 'one',
+    });
+    await expect(capNotice(page)).toBeInViewport();
+    if (way === 'root font size') {
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    } else {
+      const { before, after } = await zoomText(page, 2, '[data-next-visit] time');
+      expect(after).toBe(before * 2);
+    }
+    const head = page.locator('[data-schedule-sticky]');
+    await expect(head).toHaveCSS('position', 'static');
+    await expect(capNotice(page)).toHaveCount(1);
+
+    await dateButton(page, WEEK[3]!).click();
+    const placed = () =>
+      page.evaluate((key) => {
+        const surface = document.querySelector('[data-schedule-page]')!.getBoundingClientRect();
+        const section = document.querySelector(`[data-agenda-section][data-date-key="${key}"]`)!;
+        const row = section.querySelector('[data-agenda-row]')!.getBoundingClientRect();
+        return {
+          title: section.querySelector('h2')!.getBoundingClientRect().top - surface.top,
+          rowTop: row.top - surface.top,
+          rowEnd: surface.bottom - row.bottom,
+          overflow: document.querySelector('[data-schedule-page]')!.scrollWidth - surface.width,
+        };
+      }, WEEK[3]!);
+    await expect.poll(async () => (await placed()).title).toBeLessThan(24);
+    const { title, rowTop, rowEnd, overflow } = await placed();
+    expect(title).toBeGreaterThanOrEqual(0);
+    expect(rowTop).toBeGreaterThanOrEqual(0);
+    expect(rowEnd).toBeGreaterThanOrEqual(0);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // 머리의 "+ 일정"을 쓰려고 맨 위로 올라와도 고른 날짜가 첫 날짜로 바뀌지 않는다.
+    await page.waitForTimeout(700);
+    await wheelBy(page, 300);
+    await wheelBy(page, -100_000);
+    expect(await surfaceOf(page).evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(capNotice(page)).toBeInViewport();
+    await expect(dateButton(page, WEEK[3]!)).toHaveAttribute('aria-pressed', 'true');
+    expect(await defaultDateOfNewEvent(page)).toBe(WEEK[3]);
+  });
+}
 
 test('cap notice is hidden when the account has no customers', async ({ page, baseURL }) => {
   await openCappedWeek(page, baseURL!, { width: 375, today: WEDNESDAY, customers: 'none' });

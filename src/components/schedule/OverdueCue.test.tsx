@@ -31,4 +31,15 @@ describe('OverdueCue', () => {
     renderCue(12);
     expect(screen.getByRole('button', { name: '선택한 주에 정리 필요 9+개' })).toBeVisible();
   });
+
+  it('uses the singular form for one event in English', () => {
+    render(
+      <I18nProvider locale="en">
+        <OverdueCue count={1} onSelect={vi.fn()} />
+      </I18nProvider>,
+    );
+    expect(
+      screen.getByRole('button', { name: '1 event needs attention in the selected week' }),
+    ).toBeVisible();
+  });
 });
