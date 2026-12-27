@@ -116,6 +116,8 @@ export function SchedulePage({
   const didSkipInitialScroll = useRef(false);
   const scrollAnchor = useRef<{ top: number; height: number; at: number } | null>(null);
   const pendingAgendaTargetId = useRef<string | null>(initialAgendaTargetId);
+  // 돌아올 때 되살릴 스크롤 위치. 목록이 준비되면 그 자리에 닿을 때까지만 쓴다. 계속 다시 쓰면 사용자의 스크롤을 되돌린다.
+  const pendingScrollTop = useRef<number | null>(initialScrollTop > 0 ? initialScrollTop : null);
   const shouldScrollToSelection = useRef(!(initialScrollTop > 0 && !initialAgendaTargetId));
   const explicitlySelectedDateKey = useRef<string | null>(null);
   const highlightedEventId = eventStore?.highlightedEventId ?? null;
@@ -149,6 +151,13 @@ export function SchedulePage({
 
   // 지금 화면이 불러왔거나 불러오는 중인 주. 실패하거나 버려진 조회는 지워, 같은 주의 다른 날짜로도 다시 부를 수 있게 한다.
   const requestedWeek = useRef<{ from: string; load: typeof loadSchedule } | null>(null);
+  // 주 조회를 시작했고 아직 이전 목록이 보이는 동안 참. 곧 사라질 목록에서 이동을 끝내지 않고 새 목록에서 이동한다.
+  const isListBeingReplaced = useRef(false);
+  const readsWeeks = remoteReadsEnabled && loadSchedule !== undefined && events === undefined;
+  // 주 단위로 불러올 때만 화면의 주가 정해진다. 목록에는 다른 주의 오늘(빈 날짜)이 섞일 수 있다.
+  const visibleWeekFrom = readsWeeks ? buildVisibleScheduleRange(selectedDateKey).from : null;
+  const isTodayInAnotherWeek =
+    visibleWeekFrom !== null && buildVisibleScheduleRange(todayDateKey).from !== visibleWeekFrom;
 
   const readWeek = useCallback(
     (dateKey: string) => {
@@ -160,6 +169,7 @@ export function SchedulePage({
         if (requestedWeek.current === request) requestedWeek.current = null;
       };
       void loadSchedule(range).then((isPublished) => {
+        isListBeingReplaced.current = false;
         if (!isPublished) forget();
       }, forget);
     },
@@ -172,6 +182,7 @@ export function SchedulePage({
     const current = requestedWeek.current;
     const { from } = buildVisibleScheduleRange(selectedDateKey);
     if (current?.from === from && current.load === loadSchedule) return;
+    isListBeingReplaced.current = true;
     readWeek(selectedDateKey);
   }, [events, loadSchedule, readWeek, remoteReadsEnabled, selectedDateKey]);
 
@@ -185,18 +196,36 @@ export function SchedulePage({
     const scrollSurface = scrollSurfaceRef.current;
     if (!scrollSurface) return;
 
-    if (!pendingAgendaTargetId.current && initialScrollTop > 0) {
-      scrollSurface.scrollTop = initialScrollTop;
-    }
-
     const updateScrollPosition = () => {
       adaptiveHost?.setScheduleScrollTop(scrollSurface.scrollTop);
     };
     scrollSurface.addEventListener('scroll', updateScrollPosition, { passive: true });
     return () => scrollSurface.removeEventListener('scroll', updateScrollPosition);
-  }, [adaptiveHost, initialScrollTop]);
+  }, [adaptiveHost]);
 
   useEffect(() => {
+    const scrollTop = pendingScrollTop.current;
+    if (scrollTop === null || pendingAgendaTargetId.current || isListBeingReplaced.current) return;
+    if (effectiveLoadState !== 'ready' || hasNoCustomers || sourceEvents.length === 0) return;
+    const scrollSurface = scrollSurfaceRef.current;
+    if (!scrollSurface) return;
+    scrollSurface.scrollTop = scrollTop;
+    // 목록이 아직 짧아 다 못 내려갔으면 남겨 두고, 버튼 등으로 길어진 뒤 다시 맞춘다. 사용자가 움직이면 버린다.
+    if (scrollSurface.scrollTop >= scrollTop - 1) pendingScrollTop.current = null;
+  }, [
+    effectiveLoadState,
+    hasNoCustomers,
+    sectionSignature,
+    selectionRequest,
+    sourceEvents.length,
+    todayVisible,
+  ]);
+
+  useEffect(() => {
+    if (isListBeingReplaced.current) {
+      if (effectiveLoadState === 'loading') isListBeingReplaced.current = false;
+      return;
+    }
     if (effectiveLoadState !== 'ready' || sourceEvents.length === 0) return;
     if (!shouldScrollToSelection.current) return;
     const scrollSurface = scrollSurfaceRef.current;
@@ -217,6 +246,8 @@ export function SchedulePage({
       element.style.scrollMarginTop = `${stickyHead.offsetHeight + DATE_TITLE_GAP_PX}px`;
     }
 
+    // 일정·날짜로 이동하면 떠나기 전 자리는 버린다. 남겨 두면 나중에 그 자리로 되돌아간다.
+    pendingScrollTop.current = null;
     const isPostSaveJump = Boolean(targetEventId) && didInitialAnchor.current;
     element.scrollIntoView({
       // smooth로 하면 스크롤 도중 레이아웃(scrollHeight)이 바뀌어 중단되고 재시도도 없다.
@@ -306,7 +337,13 @@ export function SchedulePage({
           dateKey: element.dataset.dateKey ?? '',
           top: element.getBoundingClientRect().top,
         }))
-        .filter(({ dateKey }) => dateKey.length > 0);
+        .filter(
+          ({ dateKey }) =>
+            dateKey.length > 0 &&
+            // 스크롤만으로 다른 주를 불러오지 않는다. 다른 주의 오늘로는 "오늘로 돌아가기"로 간다.
+            (visibleWeekFrom === null ||
+              buildVisibleScheduleRange(dateKey).from === visibleWeekFrom),
+        );
 
       const isAtBottom =
         scrollSurface.scrollHeight > scrollSurface.clientHeight &&
@@ -317,6 +354,7 @@ export function SchedulePage({
           sectionRects.at(-1));
 
       if (!nearest) return;
+      pendingScrollTop.current = null;
       shouldScrollToSelection.current = false;
       setSelectedDateKey(nearest.dateKey);
       setTodayVisible(nearest.dateKey === todayDateKey);
@@ -325,7 +363,14 @@ export function SchedulePage({
     scrollSurface.addEventListener('scroll', updateActiveDate, { passive: true });
 
     return () => scrollSurface.removeEventListener('scroll', updateActiveDate);
-  }, [effectiveLoadState, sectionSignature, setSelectedDateKey, sourceEvents.length, todayDateKey]);
+  }, [
+    effectiveLoadState,
+    sectionSignature,
+    setSelectedDateKey,
+    sourceEvents.length,
+    todayDateKey,
+    visibleWeekFrom,
+  ]);
 
   useEffect(() => {
     if (effectiveLoadState !== 'ready' || sourceEvents.length === 0) return;
@@ -355,12 +400,22 @@ export function SchedulePage({
     (dateKey: string, targetEventId?: string) => {
       explicitlySelectedDateKey.current = dateKey;
       pendingAgendaTargetId.current = targetEventId ?? null;
+      pendingScrollTop.current = null;
       shouldScrollToSelection.current = true;
       setSelectionRequest((request) => request + 1);
       setSelectedDateKey(dateKey);
       setTodayVisible(dateKey === todayDateKey);
     },
     [setSelectedDateKey, todayDateKey],
+  );
+
+  // 응답이 오지 않는 조회에 갇히지 않게, 불러오는 중에 날짜를 직접 누르면 다시 부른다. 앞 응답은 늦게 와도 버려진다.
+  const tapDate = useCallback(
+    (dateKey: string) => {
+      if (readsWeeks && effectiveLoadState === 'loading') readWeek(dateKey);
+      selectDate(dateKey);
+    },
+    [effectiveLoadState, readWeek, readsWeeks, selectDate],
   );
 
   // 같은 화면에서 새 목표 이동(저장 뒤 등)을 처리한다. 마운트 시점 초기값만 보면 재마운트가 없을 때 대상을 놓친다.
@@ -379,6 +434,11 @@ export function SchedulePage({
     const frameId = window.requestAnimationFrame(() => {
       handledNavigationKeyRef.current = location.key;
       selectDate(target.targetDateKey ?? selectedDateKey, target.targetEventId);
+      if (!target.targetEventId && target.targetScrollTop) {
+        // 일정 추가를 취소하고 돌아오면 날짜 제목이 아니라 떠나기 전 자리로 되돌린다.
+        shouldScrollToSelection.current = false;
+        pendingScrollTop.current = target.targetScrollTop;
+      }
     });
     return () => window.cancelAnimationFrame(frameId);
   }, [location.key, location.state, selectDate, selectedDateKey]);
@@ -475,7 +535,7 @@ export function SchedulePage({
             days={weekDays}
             selectedDateKey={selectedDateKey}
             eventDateKeys={eventDateKeys}
-            onSelect={selectDate}
+            onSelect={tapDate}
           />
           {/* 저장 알림은 떠 있는 요소라 본문을 밀지 않는다(설계 §1.6). 목록 행 위치가 바뀌지 않는다. */}
           <EventSavedNotice />
@@ -543,7 +603,7 @@ export function SchedulePage({
           </div>
         ) : (
           <>
-            {!todayVisible ? (
+            {!todayVisible || isTodayInAnotherWeek ? (
               <div className="px-4 pt-2 md:px-6">
                 <button
                   type="button"

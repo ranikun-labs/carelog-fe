@@ -22,11 +22,16 @@ type Mode = {
   delayMs?: number;
   /** true면 WeekReads.isFailing을 끌 때까지 주간 조회가 실패한다. */
   startsFailing?: boolean;
+  /** true면 WeekReads.isHanging을 끌 때까지 주간 조회에 답하지 않는다. */
+  startsHanging?: boolean;
 };
 
 /** 화면이 보낸 주간 조회의 시작 날짜와, 실패 여부 스위치. */
 interface WeekReads {
   from: string[];
+  /** 참이면 주간 조회에 답하지 않고 붙잡아 둔다. releaseHeld로 늦은 응답을 보낸다. */
+  isHanging: boolean;
+  releaseHeld: () => void;
   isFailing: boolean;
 }
 
@@ -69,6 +74,7 @@ function weekEvents(customerId: string, counts: readonly number[]): Record<strin
 
 const NEXT_MONDAY = '2026-08-17';
 const NEXT_FRIDAY = '2026-08-21';
+const LATE = '늦게 온 옛 응답';
 
 /** 다음 주 목록. 월요일을 길게 두어, 이동하지 않으면 금요일 제목이 화면 밖에 있게 한다. */
 function nextWeekEvents(customerId: string): Record<string, unknown>[] {
@@ -145,10 +151,35 @@ async function forceHundredEventWeek(
   customerId: string,
   mode: Mode,
 ): Promise<WeekReads> {
-  const reads: WeekReads = { from: [], isFailing: mode.startsFailing ?? false };
+  const reads: WeekReads = {
+    from: [],
+    isHanging: mode.startsHanging ?? false,
+    releaseHeld: () => undefined,
+    isFailing: mode.startsFailing ?? false,
+  };
+  /** 화면에서 저장한 일정. 그 주를 다시 불러오면 함께 돌려준다. */
+  const saved: Record<string, unknown>[] = [];
+  const inWeek = (from: string) => (event: Record<string, unknown>) => {
+    const days = (Date.parse(String(event.scheduledAt)) - Date.parse(from)) / 86_400_000;
+    return days >= 0 && days < 7;
+  };
   const data = weekEvents(customerId, mode.counts ?? EVEN_WEEK);
   expect(data).toHaveLength(100);
   await page.route('**/api/v1/customer-events**', async (route) => {
+    if (route.request().method() === 'POST') {
+      const event = {
+        ...(route.request().postDataJSON() as Record<string, unknown>),
+        id: `00000000-0000-4000-8000-${String(70_000 + saved.length).padStart(12, '0')}`,
+        status: 'PLANNED',
+      };
+      saved.push(event);
+      await route.fulfill({
+        status: 201,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ status: 201, message: 'created', data: event }),
+      });
+      return;
+    }
     if (route.request().method() !== 'GET') return route.fallback();
     const query = new URL(route.request().url()).searchParams;
     // 고객 상세 조회는 customerId가 있고, 주간 조회는 from·to만 있다.
@@ -159,6 +190,23 @@ async function forceHundredEventWeek(
       await route.fulfill({ status: 500, body: '' });
       return;
     }
+    if (from && reads.isHanging) {
+      // 늦게 도착할 옛 응답은 한 건뿐이라, 새 결과를 덮으면 목록에서 바로 드러난다.
+      const releaseEarlier = reads.releaseHeld;
+      await new Promise<void>((resolve) => {
+        reads.releaseHeld = () => {
+          releaseEarlier();
+          resolve();
+        };
+      });
+      const late = { ...data[0], id: '00000000-0000-4000-8000-000000099999', descriptor: LATE };
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ status: 200, message: 'ok', data: [late] }),
+      });
+      return;
+    }
     const isCappedWeek = !from || from.startsWith(WEEK[0]!);
     await route.fulfill({
       status: 200,
@@ -166,7 +214,10 @@ async function forceHundredEventWeek(
       body: JSON.stringify({
         status: 200,
         message: 'ok',
-        data: isCappedWeek ? data : nextWeekEvents(customerId),
+        data: [
+          ...(isCappedWeek ? data : nextWeekEvents(customerId)),
+          ...(from ? saved.filter(inWeek(from)) : saved),
+        ],
       }),
     });
   });
@@ -401,6 +452,160 @@ for (const width of [375, 1440]) {
     expect(new Set(reads.from.slice(before))).toEqual(new Set([WEEK[0]]));
   });
 }
+
+const surfaceOf = (page: Page) => page.locator('[data-schedule-page]');
+
+/** "+ 일정"으로 새 일정을 저장하고 일정 화면으로 돌아온다. */
+async function saveEventAt(page: Page, dateKey: string) {
+  await page.locator('[data-schedule-add-event]').click();
+  await page.locator('[data-customer-selector-option]').first().click();
+  await page.locator('[data-event-field="descriptor"]').fill('방금 저장한 일정');
+  await page.locator('[data-event-field="scheduledAt"]').fill(`${dateKey}T10:15`);
+  await page.locator('[data-event-form-submit]').click();
+  await expect(page).toHaveURL(/\/app\/schedule$/);
+  await expect(dateButton(page, dateKey)).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    surfaceOf(page).locator('[data-agenda-row]', { hasText: '방금 저장한 일정' }),
+  ).toBeInViewport();
+  // 늦은 scroll 이벤트가 저장한 날짜를 풀지 않는지 본다.
+  await page.waitForTimeout(500);
+  await expect(dateButton(page, dateKey)).toHaveAttribute('aria-pressed', 'true');
+}
+
+/** 목록을 손으로 굴려 그 날짜까지 내려간다. */
+async function wheelDownTo(page: Page, dateKey: string) {
+  const box = (await surfaceOf(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(40);
+    const top = await page
+      .locator(`[data-agenda-section][data-date-key="${dateKey}"]`)
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(top).toBeLessThan(box.y + 300);
+  }).toPass({ timeout: 10_000, intervals: [0] });
+}
+
+// 저장·상세·취소로 넘어온 목표 날짜는 도착할 때 한 번만 쓰고, 그 뒤에는 사용자의 선택이 이긴다.
+for (const width of [375, 1440]) {
+  const open = (page: Page, baseURL: string, mode: Partial<Mode> = {}) =>
+    openCappedWeek(page, baseURL, { width, today: WEDNESDAY, customers: 'one', ...mode });
+
+  test(`after saving, tapping and scrolling pick other dates at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL!, { delayMs: 120 });
+    await expect(capNotice(page)).toBeInViewport();
+    await saveEventAt(page, WEEK[4]!);
+    await tapDateAndExpectTitleVisible(page, WEEK[1]!);
+    await wheelDownTo(page, WEEK[3]!);
+    await page.waitForTimeout(500);
+    await expect(dateButton(page, WEEK[1]!)).toHaveAttribute('aria-pressed', 'false');
+    const settled = await surfaceOf(page).evaluate((el) => el.scrollTop);
+    await page.waitForTimeout(500);
+    expect(await surfaceOf(page).evaluate((el) => el.scrollTop)).toBe(settled);
+  });
+
+  test(`after saving into another week, dates and "back to today" work at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    const reads = await open(page, baseURL!, { delayMs: 120 });
+    await expect(capNotice(page)).toBeInViewport();
+    const before = reads.from.length;
+    await saveEventAt(page, NEXT_FRIDAY);
+    await tapDateAndExpectTitleVisible(page, NEXT_MONDAY);
+    // 다음 주 목록 맨 위로 굴려도 이번 주로 튀지 않는다. 돌아가는 길은 버튼이다.
+    const box = (await surfaceOf(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -5000);
+    await page.waitForTimeout(400);
+    await expect(dateButton(page, NEXT_MONDAY)).toBeVisible();
+    await page.getByRole('button', { name: '오늘로 돌아가기' }).click();
+    await expect(capNotice(page)).toBeInViewport();
+    await expect.poll(async () => (await titlePlacement(page, WEDNESDAY)).visible).toBe(true);
+    await expect(dateButton(page, WEDNESDAY)).toHaveAttribute('aria-pressed', 'true');
+    // 두 칸 화면은 유지되고 한 칸 화면은 돌아올 때 다시 뜨지만, 마지막은 항상 다음 주 → 이번 주 한 번씩이다.
+    expect(reads.from.slice(before).slice(-2)).toEqual([NEXT_MONDAY, WEEK[0]]);
+    expect(reads.from.slice(before).filter((from) => from === WEEK[0])).toHaveLength(1);
+  });
+
+  test(`after cancelling a new event, other dates can be picked at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL!, { delayMs: 120 });
+    await expect(capNotice(page)).toBeInViewport();
+    await tapDateAndExpectTitleVisible(page, WEEK[3]!);
+    await page.locator('[data-schedule-add-event]').click();
+    await page.locator('[data-customer-selector-option]').first().click();
+    await page.locator('[data-event-form-cancel]').click();
+    await expect(page).toHaveURL(/\/app\/schedule$/);
+    await expect(dateButton(page, WEEK[3]!)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await titlePlacement(page, WEEK[3]!)).visible).toBe(true);
+    await tapDateAndExpectTitleVisible(page, WEEK[1]!);
+  });
+
+  test(`going back and reloading use the saved date again at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL!);
+    await expect(capNotice(page)).toBeInViewport();
+    await saveEventAt(page, WEEK[4]!);
+    await tapDateAndExpectTitleVisible(page, WEEK[1]!);
+    const nav = page.getByRole('navigation');
+    await nav.getByRole('link', { name: '고객', exact: true }).click();
+    await expect(page.locator('[data-schedule-page]')).toHaveCount(0);
+    await page.goBack();
+    await expect(dateButton(page, WEEK[4]!)).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(dateButton(page, WEEK[4]!)).toHaveAttribute('aria-pressed', 'true');
+    await tapDateAndExpectTitleVisible(page, WEEK[1]!);
+  });
+
+  test(`a week read that never answers is asked again by tapping another date at ${width}`, async ({
+    page,
+    baseURL,
+  }) => {
+    const reads = await open(page, baseURL!, { startsHanging: true });
+    await expect.poll(() => reads.from.length).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    reads.isHanging = false;
+    const before = reads.from.length;
+    await tapDateAndExpectTitleVisible(page, WEEK[4]!);
+    expect(reads.from.length).toBe(before + 1);
+    // 붙잡혔던 옛 응답이 뒤늦게 와도 새 목록과 자리를 바꾸지 않는다.
+    reads.releaseHeld();
+    await page.waitForTimeout(500);
+    await expect(page.getByText(LATE)).toHaveCount(0);
+    await expect(capNotice(page)).toBeInViewport();
+    expect((await titlePlacement(page, WEEK[4]!)).visible).toBe(true);
+    // 다 불러온 뒤에는 날짜를 눌러도 다시 부르지 않는다.
+    await tapDateAndExpectTitleVisible(page, WEEK[1]!);
+    expect(reads.from.length).toBe(before + 1);
+  });
+}
+
+test('with event detail open beside the list, other dates can still be picked at 1440', async ({
+  page,
+  baseURL,
+}) => {
+  await openCappedWeek(page, baseURL!, { width: 1440, today: WEDNESDAY, customers: 'one' });
+  await expect(capNotice(page)).toBeInViewport();
+  await tapDateAndExpectTitleVisible(page, WEDNESDAY);
+  await page
+    .locator(`[data-agenda-section][data-date-key="${WEDNESDAY}"] [data-agenda-row] button`)
+    .first()
+    .click();
+  await expect(page.locator('[data-event-detail-page]')).toBeVisible();
+  await tapDateAndExpectTitleVisible(page, WEEK[4]!);
+  await wheelDownTo(page, WEEK[5]!);
+  await page.waitForTimeout(400);
+  await expect(dateButton(page, WEEK[4]!)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-event-detail-page]')).toBeVisible();
+});
 
 test('at 200% root text size the head stays pinned and re-tapping shows the title under it', async ({
   page,
