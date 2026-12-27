@@ -452,7 +452,15 @@ export function AdaptiveHost() {
     activeRoot === 'customers' && routeEventId ? routeEventId : rootState.customerEventId;
   const selectedScheduleEventId =
     activeRoot === 'schedule' && routeEventId ? routeEventId : rootState.scheduleEventId;
-  const selectedScheduleDateKey = navigationState.targetDateKey ?? rootState.scheduleDateKey;
+  // 목표 날짜는 그 이동에 도착할 때 한 번만 쓴다. 날짜를 새로 고르면(누르기·스크롤) 그 뒤에는 고른 날짜가 이긴다.
+  // 뒤로·앞으로 가기로 같은 이동에 다시 도착하면 목표를 다시 쓴다.
+  const [targetArrival, setTargetArrival] = useState({ key: location.key, isDateUsed: false });
+  if (targetArrival.key !== location.key) {
+    setTargetArrival({ key: location.key, isDateUsed: false });
+  }
+  const isTargetDateUsed = targetArrival.key === location.key && targetArrival.isDateUsed;
+  const selectedScheduleDateKey =
+    (isTargetDateUsed ? null : navigationState.targetDateKey) ?? rootState.scheduleDateKey;
 
   function selectEvent(eventId: string, options: SelectEventOptions = {}) {
     const root = options.root ?? activeRoot;
@@ -625,6 +633,9 @@ export function AdaptiveHost() {
   const setScheduleDate = useCallback((dateKey: string) => {
     setRootState((current) =>
       current.scheduleDateKey === dateKey ? current : { ...current, scheduleDateKey: dateKey },
+    );
+    setTargetArrival((current) =>
+      current.isDateUsed ? current : { ...current, isDateUsed: true },
     );
   }, []);
 
