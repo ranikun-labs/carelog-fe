@@ -26,11 +26,16 @@ const cases = [
   { locale: 'ko', scale: 1 },
 ] as const;
 
-async function open(page: Page, locale: 'ko' | 'en', scale: number) {
+async function open(
+  page: Page,
+  locale: 'ko' | 'en',
+  scale: number,
+  size = { width: 320, height: 568 },
+) {
   await page.addInitScript((value) => {
     window.localStorage.setItem('carelog.language', value);
   }, locale);
-  await page.setViewportSize({ width: 320, height: 568 });
+  await page.setViewportSize(size);
   await page.goto('/app/settings');
   await expect(page.getByRole('button', { name: LOGOUT[locale], exact: true })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
@@ -114,3 +119,28 @@ test('en 320x568 200% text: wheel scroll brings log out above the bottom menu', 
   expectReachable(await readLogout(page, LOGOUT.en));
   expect((await readAppRoots(page)).filter((root) => root.scrollTop !== 0)).toEqual([]);
 });
+
+// 내용이 화면보다 짧아 남는 높이가 있으면 본문 행이 늘어나 버튼 높이와 섹션 간격이 벌어진다(RPL-63 리뷰).
+// 375×812는 남는 높이가 없어 수정 전에도 통과하고, 375×1000은 남는 높이가 있어 수정 전에 실패한다.
+for (const size of [
+  { width: 375, height: 812 },
+  { width: 375, height: 1000 },
+]) {
+  test(`en 375x${size.height} 100% text: log out keeps control height and section spacing do not stretch`, async ({
+    page,
+  }) => {
+    await open(page, 'en', 1, size);
+    const logout = await page.getByRole('button', { name: LOGOUT.en, exact: true }).boundingBox();
+    expect(logout).not.toBeNull();
+    expect(logout!.height).toBeLessThanOrEqual(50);
+    const gap = await page.evaluate(() => {
+      const labels = document.querySelectorAll('[data-locale-option]');
+      const headings = document.querySelectorAll('[data-adaptive-pane="master"] h2');
+      const lastLabel = labels[labels.length - 1]!.getBoundingClientRect();
+      const themeHeading = headings[1]!.getBoundingClientRect();
+      return themeHeading.top - lastLabel.bottom;
+    });
+    // gap-8(32px) 간격에 2px 여유만 허용한다.
+    expect(gap).toBeLessThanOrEqual(34);
+  });
+}
