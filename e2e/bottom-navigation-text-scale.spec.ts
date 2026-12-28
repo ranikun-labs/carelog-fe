@@ -45,6 +45,7 @@ function measureNav(page: Page) {
         box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
         glyphs: { left: glyphs.left, right: glyphs.right, top: glyphs.top, bottom: glyphs.bottom },
         width: box.width,
+        cellWidth: link.parentElement!.getBoundingClientRect().width,
         height: box.height,
         reachable: top !== null && link.contains(top),
         clipped: text.scrollWidth - text.clientWidth,
@@ -77,18 +78,20 @@ function measureNav(page: Page) {
   }, LABEL);
 }
 
+// 줄 수는 다시 잰 값으로 명시한다. 영어 344px은 이름 세 개의 최소 폭 합(약 346px)이 폭(344px)과
+// 2px 차이라 글꼴에 따라 1줄과 2줄이 갈릴 수 있어 둘 다 허용한다. 나머지는 측정값 그대로 고정한다.
 const cases = [
-  { locale: 'en', width: 320, single: false },
-  { locale: 'en', width: 344, single: false },
-  { locale: 'en', width: 360, single: false },
-  { locale: 'en', width: 375, single: true },
-  { locale: 'en', width: 390, single: false },
-  { locale: 'en', width: 412, single: false },
-  { locale: 'ko', width: 320, single: true },
-  { locale: 'ko', width: 375, single: true },
+  { locale: 'en', width: 320, rows: [2] },
+  { locale: 'en', width: 344, rows: [1, 2] },
+  { locale: 'en', width: 360, rows: [1] },
+  { locale: 'en', width: 375, rows: [1] },
+  { locale: 'en', width: 390, rows: [1] },
+  { locale: 'en', width: 412, rows: [1] },
+  { locale: 'ko', width: 320, rows: [1] },
+  { locale: 'ko', width: 375, rows: [1] },
 ] as const;
 
-for (const { locale, width, single } of cases) {
+for (const { locale, width, rows } of cases) {
   test(`${locale} ${width}px at 200% text: no overlap, clipping or unreachable menu`, async ({
     page,
   }) => {
@@ -111,7 +114,7 @@ for (const { locale, width, single } of cases) {
       expect(item.reachable, item.name ?? '').toBe(true);
     }
     expect(m.pageOverflow).toBeLessThanOrEqual(0);
-    if (single) expect(m.rows).toBe(1);
+    expect(rows).toContain(m.rows);
     // 내비는 본문 아래에 붙고, 본문 영역은 내비 위에서 끝난다(가려지는 본문 없음).
     expect(m.hostBottom).toBeLessThanOrEqual(m.navTop + 0.5);
   });
@@ -136,20 +139,61 @@ test('100% text keeps three equal cells and the current one-row height', async (
   await open(page, 320, '/app/schedule');
   const m = await measureNav(page);
   expect(m.rows).toBe(1);
-  for (const item of m.items) expect(Math.abs(item.width - 320 / 3)).toBeLessThanOrEqual(1);
-  expect(m.navHeight).toBeGreaterThanOrEqual(56);
-  expect(m.navHeight).toBeLessThanOrEqual(60);
+  for (const item of m.items) expect(Math.abs(item.cellWidth - 320 / 3)).toBeLessThanOrEqual(1);
+  expect(m.navHeight).toBeCloseTo(57, 0);
 });
 
-test.describe('screenshots for the RPL-624 report', () => {
-  test.use({ deviceScaleFactor: 2 });
-
-  test('save English 320px 200% screenshot when RPL624_SHOT_DIR is set', async ({ page }) => {
-    const dir = process.env.RPL624_SHOT_DIR;
-    test.skip(!dir, 'RPL624_SHOT_DIR가 없으면 캡처하지 않는다');
-    await useLocale(page, 'en');
+// 초점선은 전역 규칙(2px 실선, 바깥 간격 2px) 그대로다. 칸 안쪽 여백(p-1, 4px)에 네 변이 모두 들어가야 한다.
+test('keyboard focus ring of each menu link stays inside its cell and the menu', async ({
+  page,
+}) => {
+  for (const [locale, zoom] of [
+    ['en', 1],
+    ['en', 2],
+    ['ko', 1],
+    ['ko', 2],
+  ] as const) {
+    await useLocale(page, locale);
     await open(page, 320, '/app/schedule');
-    await zoomText(page, 2, PROBE);
-    await page.screenshot({ path: `${dir}/${process.env.RPL624_SHOT_NAME ?? 'shot'}.png` });
-  });
+    if (zoom === 2) await zoomText(page, 2, PROBE);
+    const link = page.locator(NAV).getByRole('link').first();
+    await link.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    const r = await link.evaluate((a) => {
+      const cs = getComputedStyle(a);
+      const cell = a.parentElement!.getBoundingClientRect();
+      const nav = a.closest('[data-bottom-navigation]')!.getBoundingClientRect();
+      const box = a.getBoundingClientRect();
+      const ring = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+      return {
+        focusVisible: a.matches(':focus-visible'),
+        style: cs.outlineStyle,
+        width: parseFloat(cs.outlineWidth),
+        offset: parseFloat(cs.outlineOffset),
+        ring,
+        cell: [cell.left, cell.right, cell.top, cell.bottom],
+        nav: [nav.left, nav.right, nav.top, nav.bottom],
+        ringBox: [box.left - ring, box.right + ring, box.top - ring, box.bottom + ring],
+        viewport: window.innerWidth,
+      };
+    });
+    const label = `${locale} ${zoom}x`;
+    expect(r.focusVisible, label).toBe(true);
+    expect(r.style, label).toBe('solid');
+    expect(r.width, label).toBe(2);
+    expect(r.offset, label).toBe(2);
+    const [cl, cr, ct, cb] = r.cell as number[];
+    const [rl, rr, rt, rb] = r.ringBox as number[];
+    expect(rl, label).toBeGreaterThanOrEqual(cl - 0.5);
+    expect(rr, label).toBeLessThanOrEqual(cr + 0.5);
+    expect(rt, label).toBeGreaterThanOrEqual(ct - 0.5);
+    expect(rb, label).toBeLessThanOrEqual(cb + 0.5);
+    const [nl, nr, nt, nb] = r.nav as number[];
+    expect(rl, label).toBeGreaterThanOrEqual(nl - 0.5);
+    expect(rr, label).toBeLessThanOrEqual(nr + 0.5);
+    expect(rt, label).toBeGreaterThanOrEqual(nt - 0.5);
+    expect(rb, label).toBeLessThanOrEqual(nb + 0.5);
+  }
 });

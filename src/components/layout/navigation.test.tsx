@@ -57,20 +57,20 @@ describe.each([
     // transition-colors would animate outline-color and make the focus ring read mid-transition.
     expect(html).not.toContain('transition-colors');
     for (const link of screen.getAllByRole('link')) {
-      expect(link.className).toMatch(/min-h-1[14]|min-h-14/);
+      expect(link.className).toMatch(/min-h-1[24]|min-h-14/);
     }
   });
 });
 
 describe('BottomNavigation single row (F1-G4, RPL-624)', () => {
-  it('puts schedule, customers and account in a wrapping row of thirds whose cells never shrink below their names', () => {
+  it('puts schedule, customers and account in a wrapping row of equal cells that never shrink below their names', () => {
     const { container } = renderAt('/app/schedule', <BottomNavigation />);
     const nav = container.querySelector('[data-bottom-navigation]')!;
     expect(nav.querySelectorAll('ul')).toHaveLength(1);
-    // 기본은 1/3 칸 한 줄, 이름이 안 들면 계정 칸이 다음 줄로 간다(min-w-max로 겹침·잘림 방지).
+    // 남은 폭을 똑같이 나눈 한 줄. 이름이 안 들면 계정 칸이 다음 줄로 간다(min-w-max로 겹침·잘림 방지).
     expect(nav.querySelector('ul')).toHaveClass('flex', 'flex-wrap');
     for (const li of nav.querySelectorAll('li')) {
-      expect(li).toHaveClass('basis-1/3', 'grow', 'min-w-max');
+      expect(li).toHaveClass('basis-0', 'grow', 'min-w-max', 'p-1');
     }
     const links = screen.getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
