@@ -796,7 +796,11 @@ export function SchedulePage({
                 render: (props) => (
                   <Link
                     to={props.href}
-                    className={cn(props.className, 'mt-2 min-h-(--control-h)')}
+                    className={cn(
+                      props.className,
+                      // 글자 확대·영어에서 폭을 넘지 않게 줄바꿈한다(RPL-670).
+                      'mt-2 min-h-(--control-h) max-w-full text-center whitespace-normal',
+                    )}
                     data-slot={props['data-slot']}
                     data-schedule-first-customer-cta
                     aria-label={t('schedule.emptyCustomersFirstAction')}

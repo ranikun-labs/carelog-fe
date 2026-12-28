@@ -103,7 +103,11 @@ export function CustomersPage() {
               action={
                 <Link
                   to={buildAppCustomerCreatePath()}
-                  className={cn(buttonVariants({ variant: 'strong', size: 'lg' }), 'mt-2')}
+                  className={cn(
+                    buttonVariants({ variant: 'strong', size: 'lg' }),
+                    // 글자 확대·영어에서 폭을 넘지 않게 줄바꿈한다(RPL-670).
+                    'mt-2 max-w-full text-center whitespace-normal',
+                  )}
                   data-first-customer-cta
                 >
                   {t('customers.firstCustomerAction')}
