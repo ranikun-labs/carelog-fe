@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
  * 칸은 남은 폭을 똑같이 나눈다(basis-0 grow, 100%에서는 1/3씩). 이름(max-content)보다 좁아지지 않는다(min-w-max). 글자를 키워 이름이 칸에 안 들면
  * 줄이 넘어가며 계정 칸이 다음 줄로 간다. 그래서 이름끼리 겹치거나 잘리지 않는다(RPL-624). 화면 폭·언어로 나누지 않는다.
  * 활성 표시는 색 외 단서(primary 테두리 + 굵은 선 + 굵은 라벨)를 함께 쓴다(WCAG 1.4.1). 포커스는 전역 규칙.
- * 칸마다 4px 안쪽 여백(p-1)을 둔다. 전역 초점선(2px 실선, 바깥 간격 2px)이 칸 안에 네 변 다 들어가게 하려는 것이다.
+ * 칸마다 4px 안쪽 여백(p-[4px])을 둔다. 여백은 rem이 아니라 px 고정이다(브라우저 글자 200%에서 rem이면 세 칸 합이 폭을 넘어 두 줄이 된다, RPL-624). 전역 초점선(2px 실선, 바깥 간격 2px)이 칸 안에 네 변 다 들어가게 하려는 것이다.
  * 링크 최소 높이는 48px로 줄여 칸 합계를 56px(+1px 경계선)으로 유지한다. 링크는 칸 안쪽 여백을 뺀 폭(320 기준 약 99)·높이 48이라 44 이상이다.
  * 하단 safe-area는 이 컴포넌트가, 상·좌우는 AppShell 프레임이 맡는다.
  */
@@ -44,7 +44,7 @@ export function BottomNavigation() {
     >
       <ul className="flex flex-wrap">
         {destinations.map(({ id, href, label, Icon, active }) => (
-          <li key={id} className="min-w-max grow basis-0 p-1">
+          <li key={id} className="min-w-max grow basis-0 p-[4px]">
             <Link
               to={href}
               aria-current={active ? 'page' : undefined}
