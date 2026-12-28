@@ -62,12 +62,16 @@ describe.each([
   });
 });
 
-describe('BottomNavigation single row (F1-G4)', () => {
-  it('puts schedule, customers and account in one row of three cells without a second row', () => {
+describe('BottomNavigation single row (F1-G4, RPL-624)', () => {
+  it('puts schedule, customers and account in a wrapping row of thirds whose cells never shrink below their names', () => {
     const { container } = renderAt('/app/schedule', <BottomNavigation />);
     const nav = container.querySelector('[data-bottom-navigation]')!;
     expect(nav.querySelectorAll('ul')).toHaveLength(1);
-    expect(nav.querySelector('ul')).toHaveClass('grid-cols-3');
+    // 기본은 1/3 칸 한 줄, 이름이 안 들면 계정 칸이 다음 줄로 간다(min-w-max로 겹침·잘림 방지).
+    expect(nav.querySelector('ul')).toHaveClass('flex', 'flex-wrap');
+    for (const li of nav.querySelectorAll('li')) {
+      expect(li).toHaveClass('basis-1/3', 'grow', 'min-w-max');
+    }
     const links = screen.getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['일정', '/app/schedule'],
