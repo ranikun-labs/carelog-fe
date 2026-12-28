@@ -45,6 +45,16 @@ function readCover(page: Page, selector: string) {
     });
 }
 
+/** 글자 확대 전에 화면의 제목이 실제로 그려졌는지 기다린다(goto 직후에는 앱이 아직 그리지 않았을 수 있다). */
+async function waitForHeading(page: Page) {
+  await expect(page.locator('h1').first()).toBeVisible();
+}
+
+async function zoomWhenReady(page: Page, scale: number) {
+  await waitForHeading(page);
+  return zoomText(page, scale, 'h1');
+}
+
 function expectVisibleAboveNav(state: Awaited<ReturnType<typeof readCover>>) {
   expect(state.bottom, '요소 아랫변이 하단 메뉴 윗변보다 위여야 한다').toBeLessThanOrEqual(
     state.navTop + 0.5,
@@ -52,29 +62,39 @@ function expectVisibleAboveNav(state: Awaited<ReturnType<typeof readCover>>) {
   expect(state.covered, '요소 중심이 다른 요소에 가려지면 안 된다').toBe(false);
 }
 
+/** Tab을 눌러 대상 라디오까지 이동한다. 실제 키보드 이동으로 초점을 옮겨 브라우저의 스크롤 동작을 그대로 쓴다. */
+async function tabUntil(page: Page, selector: string, limit = 40) {
+  const target = page.locator(selector);
+  for (let press = 0; press < limit; press += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+}
+
 test.describe('계정 화면 Tab 이동 시 라디오가 하단 메뉴에 가려지지 않는다', () => {
   for (const locale of ['ko', 'en'] as const) {
     for (const scale of [1, 2] as const) {
       for (const size of [SMALL, SHORT]) {
-        test(`${locale} ${size.width}x${size.height} ${scale * 100}%: 테마 라디오 초점 시 라벨이 하단 메뉴 위에 있다`, async ({
+        test(`${locale} ${size.width}x${size.height} ${scale * 100}%: Tab 이동으로 언어·테마 라디오에 닿아도 라벨이 하단 메뉴 위에 있다`, async ({
           page,
         }) => {
           await openWithLocale(page, locale, size);
           await page.goto('/app/settings');
           await page.evaluate(() => document.fonts.ready);
-          if (scale !== 1) await zoomText(page, scale, 'h1');
-          // 언어 라디오(Tab 순서상 먼저 도달)와 테마 라디오 둘 다 초점 시 라벨이 하단 메뉴 위에 있어야 한다.
-          const language = page.locator('input[name="app-locale"][value="ko"]');
-          await language.focus();
-          await expect(language).toBeFocused();
-          const languageState = await readCover(page, '[data-locale-option="ko"]');
-          expectVisibleAboveNav(languageState);
+          await waitForHeading(page);
+          if (scale !== 1) await zoomWhenReady(page, scale);
+          // 처음부터 Tab으로 이동한다. 라디오 묶음은 선택된 항목 하나만 Tab 순서에 들어가므로(브라우저 규칙),
+          // 언어·테마 각 묶음의 선택된 라디오에 닿았을 때 그 라벨이 하단 메뉴 위에 있는지 잰다.
+          await tabUntil(page, 'input[name="app-locale"]:checked');
+          expectVisibleAboveNav(
+            await readCover(page, '[data-locale-option]:has(input[name="app-locale"]:checked)'),
+          );
 
-          const dark = page.locator('input[name="app-theme"][value="dark"]');
-          await dark.focus();
-          await expect(dark).toBeFocused();
-          const state = await readCover(page, '[data-theme-option="dark"]');
-          expectVisibleAboveNav(state);
+          await tabUntil(page, 'input[name="app-theme"]:checked');
+          expectVisibleAboveNav(
+            await readCover(page, '[data-theme-option]:has(input[name="app-theme"]:checked)'),
+          );
         });
       }
     }
@@ -94,7 +114,7 @@ test.describe('일정 추가 고객 선택에서 긴 이름이 잘리지 않는�
       .evaluate((element, name) => {
         element.textContent = name;
       }, LONG_NAME);
-    const size = await zoomText(page, 2, 'h1');
+    const size = await zoomWhenReady(page, 2);
     expect(size.after).toBe(size.before * 2);
 
     const option = page.locator('[data-customer-selector-option]').first();
@@ -131,7 +151,7 @@ test.describe('작은 화면에서 예정 시각 입력 칸이 하단 메뉴에 
           await page.goto('/app/events/new');
           await page.evaluate(() => document.fonts.ready);
           await page.locator('[data-customer-selector-option]').first().click();
-          if (scale !== 1) await zoomText(page, scale, 'h1');
+          if (scale !== 1) await zoomWhenReady(page, scale);
           const field = page.locator('[data-event-field="scheduledAt"]');
           await field.focus();
           await expect(field).toBeFocused();
@@ -156,7 +176,7 @@ test.describe('영어 320px에서 Add first customer 버튼이 화면 안에 있
         await openWithLocale(page, 'en', SMALL);
         await page.goto(path);
         await page.evaluate(() => document.fonts.ready);
-        if (scale !== 1) await zoomText(page, scale, 'h1');
+        if (scale !== 1) await zoomWhenReady(page, scale);
         const cta = page.locator(selector);
         await expect(cta).toBeVisible();
         const box = await cta.boundingBox();
