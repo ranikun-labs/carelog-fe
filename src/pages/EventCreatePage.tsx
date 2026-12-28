@@ -243,7 +243,11 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
                 action={
                   <Link
                     to={buildAppCustomerCreatePath()}
-                    className={cn(buttonVariants({ variant: 'primary', size: 'lg' }), 'mt-2')}
+                    className={cn(
+                      buttonVariants({ variant: 'primary', size: 'lg' }),
+                      // 글자 확대·영어에서 폭을 넘지 않게 줄바꿈한다(RPL-670). nowrap 기본값이면 좌우 밖으로 나간다.
+                      'mt-2 max-w-full text-center whitespace-normal',
+                    )}
                     data-schedule-event-first-customer-cta
                   >
                     {t('eventCreate.firstCustomerAction')}
@@ -275,7 +279,8 @@ export function EventCreatePage({ now = new Date() }: EventCreatePageProps) {
                       type="button"
                       className={cn(
                         buttonVariants({ variant: isSelected ? 'primary' : 'outline' }),
-                        'min-h-11 w-full justify-start text-left',
+                        // 긴 이름은 줄바꿈한다(RPL-670). 버튼 기본 nowrap이면 글자가 버튼 밖으로 넘쳐 잘린다.
+                        'min-h-11 w-full justify-start text-left wrap-anywhere whitespace-normal',
                       )}
                       aria-pressed={isSelected}
                       data-customer-selector-option

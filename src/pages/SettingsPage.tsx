@@ -29,9 +29,10 @@ export function SettingsPage() {
     // 바깥 main이 스크롤 영역이다. 부모(AdaptiveHost)는 overflow-hidden이라 여기서 넘치면 잘리고 스크롤되지 않는다(RPL-63).
     // relative: 라디오(sr-only, absolute)의 기준을 이 영역으로 묶어 초점 이동이 앱 껍데기를 밀지 않게 한다.
     // grid 레이아웃은 안쪽 div에 둔다. 바깥 main에 grid와 h-full을 같이 주면 남는 높이가 행에 배분돼 버튼이 늘어난다.
+    // scroll-pb-28: Tab으로 라디오에 초점이 가면 브라우저가 이 여백만큼 띄워 맞춘다. 하단 고정 메뉴(약 57px+safe area) 뒤로 라벨이 들어가지 않게 한다(RPL-670).
     <main
       data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
-      className="relative h-full min-h-0 overflow-y-auto"
+      className="relative h-full min-h-0 scroll-pb-28 overflow-y-auto"
     >
       <div className="grid gap-8 p-6 pt-10">
         <div>
