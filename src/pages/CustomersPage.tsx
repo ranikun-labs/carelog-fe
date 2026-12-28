@@ -51,8 +51,9 @@ export function CustomersPage() {
       className="h-full min-h-full overflow-y-auto p-4 pt-8 md:p-6 md:pt-10"
     >
       <AdaptiveSurfaceContent policy="scan">
-        <header className="flex items-start justify-between gap-4">
-          <div>
+        {/* 한 줄에 못 들어가면(글자 확대) 버튼이 다음 줄로 내려간다. 제목은 칸을 채우고 줄바꿈한다(RPL-624). */}
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex-1">
             <h1 className="type-page-title text-foreground break-keep">{t('customers.title')}</h1>
             <p className="type-supporting text-text-secondary mt-1 break-keep">
               {t('customers.description')}
@@ -61,7 +62,10 @@ export function CustomersPage() {
           {customers.length > 0 ? (
             <Link
               to={buildAppCustomerCreatePath()}
-              className={cn(buttonVariants({ variant: 'strong', size: 'sm' }), 'shrink-0')}
+              className={cn(
+                buttonVariants({ variant: 'strong', size: 'sm' }),
+                'ml-auto max-w-full shrink-0 text-center whitespace-normal',
+              )}
               data-customer-add-cta
             >
               + {t('customers.add')}
