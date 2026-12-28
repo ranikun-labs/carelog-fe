@@ -197,3 +197,23 @@ test('keyboard focus ring of each menu link stays inside its cell and the menu',
     expect(rb, label).toBeLessThanOrEqual(nb + 0.5);
   }
 });
+
+// 브라우저 기본 글자 200%(루트 글자 크기 200%): rem으로 정한 아이콘·여백이 함께 커진다.
+// 한국어 320px에서도 세 칸이 한 줄에 들어가야 한다(RPL-624, CI same-origin 회귀).
+test('browser default text 200% (root font size): Korean 320px stays one row without overlap', async ({
+  page,
+}) => {
+  await useLocale(page, 'ko');
+  await open(page, 320, '/app/schedule');
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const m = await measureNav(page);
+  expect(m.rows).toBe(1);
+  expect(m.overlaps).toEqual([]);
+  for (const item of m.items) {
+    expect(item.width, item.name ?? '').toBeGreaterThanOrEqual(44);
+    expect(item.height, item.name ?? '').toBeGreaterThanOrEqual(44);
+    expect(item.box.right, item.name ?? '').toBeLessThanOrEqual(320 + 0.5);
+  }
+  expect(m.pageOverflow).toBeLessThanOrEqual(0);
+});
