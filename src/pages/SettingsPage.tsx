@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Locale } from '@/constants/routes';
 import { useAuth } from '@/auth/AuthProvider';
+import { usePrimaryScrollPane } from '@/components/layout/adaptiveHostContext';
 import { useAppLocale } from '@/i18n/AppLocaleProvider';
 import { useTranslation } from '@/i18n/I18nContext';
 import { cn } from '@/lib/utils';
@@ -10,6 +11,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import type { ThemePreference } from '@/theme/themePreference';
 
 export function SettingsPage() {
+  const isPrimaryScrollPane = usePrimaryScrollPane();
   const { locale, setLocale } = useAppLocale();
   const { t } = useTranslation();
   const { logout } = useAuth();
@@ -24,7 +26,12 @@ export function SettingsPage() {
     ['en', t('settings.english')],
   ];
   return (
-    <main className="grid gap-8 p-6 pt-10">
+    // 본문이 자기 스크롤 영역을 가진다. 부모(AdaptiveHost)는 overflow-hidden이라 여기서 넘치면 잘리고 스크롤되지 않는다(RPL-63).
+    // relative: 라디오(sr-only, absolute)의 기준을 이 영역으로 묶어 초점 이동이 앱 껍데기를 밀지 않게 한다.
+    <main
+      data-scroll-surface={isPrimaryScrollPane ? '' : undefined}
+      className="relative grid h-full min-h-0 gap-8 overflow-y-auto p-6 pt-10"
+    >
       <div>
         <h1 className="type-page-title text-foreground">{t('auth.account.title')}</h1>
         <p className="type-body text-text-secondary mt-2">{t('auth.account.description')}</p>
