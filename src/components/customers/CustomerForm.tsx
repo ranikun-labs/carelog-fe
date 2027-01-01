@@ -1,3 +1,4 @@
+import { Button as SharedButton } from '@ranikun-labs/react-ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { LeaveGuard, useLeaveGuardAvailable } from '@/components/common/LeaveGuard';
@@ -271,9 +272,9 @@ export function CustomerForm({
           >
             {t('customers.form.cancel')}
           </Button>
-          <Button type="submit" disabled={saving} data-customer-form-submit>
+          <SharedButton type="submit" disabled={saving} data-customer-form-submit>
             {isEdit ? t('customers.form.save') : t('customers.form.create')}
-          </Button>
+          </SharedButton>
         </div>
       </form>
       <LeaveGuard
