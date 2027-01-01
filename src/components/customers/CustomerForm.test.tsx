@@ -128,6 +128,32 @@ describe('CustomerForm', () => {
     );
   });
 
+  it('keeps the native submit disabled while saving and enables retry after failure', async () => {
+    let rejectSave!: (error: Error) => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<boolean>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+    );
+    renderForm('create', onSubmit);
+    fireEvent.change(screen.getByLabelText('고객 이름'), { target: { value: '재시도 고객' } });
+    const button = screen.getByRole('button', { name: '고객 추가' });
+    expect(button).toHaveAttribute('type', 'submit');
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(button.closest('form')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
+    submitForm();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    rejectSave(new Error('save failed'));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button.closest('form')).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByLabelText('고객 이름')).toHaveValue('재시도 고객');
+    fireEvent.click(button);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it('executes create only once when submit events arrive back-to-back', () => {
     const onSubmit = renderForm();
     fireEvent.change(screen.getByLabelText('고객 이름'), { target: { value: '한 번만 생성' } });
